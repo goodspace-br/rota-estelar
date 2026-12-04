@@ -79,6 +79,7 @@ function buildWorld(def, theme) {
   }
   for (const [x1, x2, top] of def.pillars || []) world.obstacles.push({ poly: rect(x1, x2, top), kind: 'pillar' });
   for (const [cx, cy, r, s] of def.rocks || []) world.obstacles.push({ poly: rock(cx, cy, r, s), kind: 'rock' });
+  for (const [x, top] of def.masts || []) world.obstacles.push({ poly: rect(x - 5, x + 5, top), kind: 'mast', x, top });
   world.pads = pads;
 
   const st = def.start || { x: 200, y: 300 };

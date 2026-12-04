@@ -56,10 +56,15 @@ function computeParams() {
     k: C.suspensionK, c: C.suspensionC * (1 + am * U.amortecedores.dampingPerLevel),
     travel: C.legTravel * (1 + am * U.amortecedores.travelPerLevel),
     limVy: C.landMaxVy * lim, limVx: C.landMaxVx * lim, limAng: C.landMaxAngle * lim,
-    drag: M.planet.drag || 0, windX: windAt(M.mission.wind, M.windT),
+    drag: M.planet.drag || 0, windX: currentWind(),
   };
 }
 
+function currentWind() {
+  if (!M) return 0;
+  if (M.ending) return M.mission.wind ? 0.3 * (M.mission.wind.dir || 1) : 0;
+  return windAt(M.climax ? M.mission.climax.wind : M.mission.wind, M.windT);
+}
 // Vento (m/s, + para a direita): constante ou rajadas em ondas (calmaria → subida → pico → descida)
 function windAt(w, t) {
   if (!w) return 0;
@@ -75,8 +80,12 @@ function windAt(w, t) {
 function show(screen) {
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === screen);
 }
+function resetFx() {
+  Object.assign(fx, { zoom: 1, storm: 0, flash: 0, bolt: null, wind: 0, beam: 0, rings: [] });
+  document.body.classList.remove('cine'); chatter(null);
+}
 function setMode(m) {
-  mode = m; paused = false;
+  mode = m; paused = false; resetFx();
   document.body.dataset.mode = m;
   closeModal('modalPause');
   if (m !== 'lab') $('panel').classList.remove('open');
@@ -246,6 +255,7 @@ const RATING = ['POUSO PERFEITO', 'POUSO BOM', 'POUSO DURO'], RATING_C = ['#4ef0
 // Missão
 // =====================================================================
 function startMission(planet, mission, withRadio) {
+  if (radio.lines) { radio.done = null; radioClose(); }
   setMode('mission'); show(null); setMusic('mission');
   M = { planet, mission, passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null,
     objectives: [], obj: 0, fuel: 0, fuelMax: 0, hull: 0, hullMax: 0 };
@@ -260,7 +270,8 @@ function startMission(planet, mission, withRadio) {
 }
 function resetAttempt() {
   const d = diff();
-  Object.assign(M, { passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null, obj: 0, windT: 0 });
+  Object.assign(M, { passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null, obj: 0, windT: 0, climax: null, ending: null });
+  resetFx(); if (mode === 'mission') setMusic('mission');
   M.fuelMax = M.mission.fuel * d.fuelMul; M.fuel = M.fuelMax;
   M.hull = M.hullMax = d.hullHits;
   P = computeParams(); placeShip(); snapCamera();
@@ -282,6 +293,9 @@ function updateObjective() { $('obj').textContent = M && !M.finished ? objective
 function missionStep(dt) {
   if (M.timing) M.time += dt;
   M.windT += dt;
+  fx.wind = computeParams().windX;
+  if (M.climax) climaxStep(dt);
+  if (M.ending) { endingStep(dt); return; }
   // combustível
   if (isFinite(M.fuelMax) && shipState !== 'crashed') {
     const before = M.fuel;
@@ -296,6 +310,7 @@ function missionStep(dt) {
       M.boarding = null; M.passenger = true; M.obj++; sfx.board();
       showMsg(`${M.mission.passenger.toUpperCase()} A BORDO`, objectiveText(), 2.2, '#4ef08a');
       updateObjective();
+      if (M.mission.climax) startClimax();
     }
   }
 }
@@ -334,7 +349,6 @@ hooks.onLand = (pad, q, st, quiet) => {
 
 function finishMission() {
   M.finished = true; M.timing = false; updateObjective();
-  stingVictory();
   const m = M.mission, d = diff();
   const smooth = M.qs.every(q => q <= 1);
   const stars = 1 + (smooth ? 1 : 0) + (smooth && M.time <= m.par ? 1 : 0);
@@ -354,14 +368,78 @@ function finishMission() {
   save.credits += total; persist();
   const unlocked = !wasComplete && planetComplete(M.planet) ? PLANETS.filter(p => p.unlock && p.unlock.planet === M.planet.id) : [];
   const result = { ending: m.id === 'm6' && !prev.done, stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
-  showMsg('MISSÃO CUMPRIDA', '', 0, '#4ef08a');
   const afterRadio = !save.seen[m.id + ':after'];
-  setTimeout(() => {
+  const toResult = () => {
     if (mode !== 'mission') return;
     hideMsg();
     if (afterRadio) { save.seen[m.id + ':after'] = true; persist(); showRadio(m.radio.after, () => showResult(result)); }
     else showResult(result);
-  }, 1400);
+  };
+  if (m.ending) { playEnding(toResult); return; }
+  stingVictory();
+  showMsg('MISSÃO CUMPRIDA', '', 0, '#4ef08a');
+  setTimeout(toResult, 1400);
+}
+
+// ---------- Clímax (tempestade) e cena final ----------
+function chatter(line) {
+  const el = $('chatter');
+  if (!line) { el.classList.remove('on'); chatterTimer = 0; return; }
+  const [who, text] = line, sp = SPEAKERS[who] || { name: who, color: '#fff' };
+  $('chName').textContent = sp.name; $('chName').style.color = sp.color; $('chText').textContent = text;
+  el.style.setProperty('--sp', sp.color); el.classList.add('on'); sfx.radio();
+  chatterTimer = 2.2 + text.length * 0.05;
+}
+let chatterTimer = 0;
+function startClimax() {
+  M.climax = { t: 0, next: 0, near: false, bolt: 1.5 };
+  setMusic('climax'); fx.flash = 0.8; sfx.thunder(0.2); shake = Math.max(shake, 0.35);
+}
+function climaxStep(dt) {
+  const c = M.climax, data = M.mission.climax;
+  c.t += dt;
+  if (!M.ending) fx.storm = Math.min(1, fx.storm + dt * 0.6);
+  if (M.finished) return;
+  if (c.next < data.during.length && c.t >= data.during[c.next][0]) { const [, who, text] = data.during[c.next++]; chatter([who, text]); }
+  const o = curObj();
+  if (!c.near && o && Math.hypot((o.pad.x1 + o.pad.x2) / 2 - ship.x, o.pad.y - ship.y) / CONFIG.pxPerMeter < 45) { c.near = true; chatter(data.near); }
+  c.bolt -= dt;
+  if (c.bolt <= 0) {
+    c.bolt = rand(2.5, 5.5);
+    const x0 = cam.x + rand(-350, 350), gy = groundY(x0), pts = [[x0, cam.y - 600]];
+    let x = x0, y = cam.y - 600; while (y < gy) { y += rand(25, 55); x += rand(-30, 30); pts.push([x, Math.min(y, gy)]); }
+    fx.bolt = { pts, life: 0.35 }; fx.flash = 1; sfx.thunder(rand(0.15, 0.8));
+  }
+}
+function playEnding(done) {
+  const mast = world.obstacles.find(o => o.kind === 'mast');
+  M.ending = { t: 0, done, fired: false, ring: 0, beep: 0, mast, msg: false };
+  document.body.classList.add('cine'); chatter(null); setMusic('ending');
+  if (mast) { fx.beamX = mast.x; fx.beamY = mast.top - 4; }
+}
+function endingStep(dt) {
+  const e = M.ending; e.t += dt;
+  fx.storm = Math.max(0, fx.storm - dt * 0.8);
+  if (e.t > 0.8) fx.zoom += (0.5 - fx.zoom) * (1 - Math.exp(-dt * 1.1));
+  if (e.t > 1.8 && e.mast) {
+    fx.beam = Math.min(1, fx.beam + dt * 1.2);
+    e.ring -= dt; if (e.ring <= 0) { e.ring = 0.6; fx.rings.push({ r: 8, h: 0 }); }
+    e.beep -= dt; if (e.beep <= 0) { e.beep = 1.3; sfx.signal(); }
+  }
+  for (const r of fx.rings) { r.r += 110 * dt; r.h += 60 * dt; }
+  fx.rings = fx.rings.filter(r => r.r < 260);
+  if (e.t > 3.0 && !e.msg) { e.msg = true; showMsg('SINAL RECEBIDO', 'Não é ruído. É uma mensagem.', 0, '#9fe8ff'); }
+  if (e.t > 7.5) finishEnding();
+}
+function finishEnding() {
+  const e = M && M.ending; if (!e || e.fired) return;
+  e.fired = true; hideMsg();
+  if (e.mast) fx.beam = 1;
+  e.done();
+}
+function endingCamera() {
+  const e = M.ending; if (!e || !e.mast) return null;
+  return [lerp(ship.x, e.mast.x, 0.5), Math.min(ship.y, e.mast.top) - 60];
 }
 
 // ---------- Resultado ----------
@@ -440,6 +518,7 @@ addEventListener('keydown', e => {
   ensureAudio();
   const ae = document.activeElement;
   if (ae && ae.tagName === 'INPUT' && KEYMAP[e.code]) ae.blur();
+  if (mode === 'mission' && M && M.ending && !M.ending.fired && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); finishEnding(); return; }
   if (radio.lines) {
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) radioAdvance(); }
     else if (e.code === 'Escape') radioClose();
@@ -478,6 +557,7 @@ canvas.addEventListener('pointerdown', e => {
   ensureAudio();
   if (e.pointerType !== 'mouse') document.body.classList.add('touch');
   if (shipState === 'crashed' && playing() && !paused) restart();
+  if (mode === 'mission' && M && M.ending && !M.ending.fired) finishEnding();
 });
 document.addEventListener('pointerdown', () => ensureAudio(), { capture: true });
 if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
@@ -584,6 +664,9 @@ function frame(now) {
   if (msgTimer > 0) { msgTimer -= ft; if (msgTimer <= 0) hideMsg(); }
   if (toastTimer > 0) { toastTimer -= ft; if (toastTimer <= 0) toast(''); }
   radioUpdate(ft);
+  if (chatterTimer > 0) { chatterTimer -= ft; if (chatterTimer <= 0) chatter(null); }
+  fx.flash = Math.max(0, fx.flash - ft * 2.5);
+  if (fx.bolt) fx.bolt.life -= ft;
 
   if (playing()) {
     if (!paused) {
@@ -597,7 +680,9 @@ function frame(now) {
       }
     }
     const alpha = paused ? 1 : acc / dt;
-    updateCamera(ft, lerp(ship.px, ship.x, alpha), lerp(ship.py, ship.y, alpha));
+    const ec = mode === 'mission' && M.ending ? endingCamera() : null;
+    if (ec) updateCamera(ft, ec[0], ec[1]);
+    else updateCamera(ft, lerp(ship.px, ship.x, alpha), lerp(ship.py, ship.y, alpha));
     const o = mode === 'mission' && !M.finished ? curObj() : null;
     render(alpha, { target: o ? o.pad : null, targetLabel: o ? (o.kind === 'pickup' ? 'PASSAGEIRO' : 'DESTINO') : '',
       boarding: M && M.boarding != null ? M.boarding / CONFIG.boardTime : null, passenger: M && M.passenger });

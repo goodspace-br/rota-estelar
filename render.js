@@ -7,6 +7,10 @@ const ctx = canvas.getContext('2d');
 let dpr = 1, cw = 0, ch = 0, scale = 1;
 const cam = { x: 0, y: 0 };
 let shake = 0;
+// Efeitos de cena (tempestade e final)
+const fx = { zoom: 1, storm: 0, flash: 0, bolt: null, wind: 0, beam: 0, beamX: 0, beamY: 0, rings: [] };
+const RAIN = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8 }));
+const effScale = () => scale * fx.zoom;
 
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -18,7 +22,7 @@ addEventListener('resize', resize);
 
 function snapCamera() { cam.x = ship.x; cam.y = ship.y; clampCam(); }
 function clampCam() {
-  const halfW = cw / 2 / scale, halfH = ch / 2 / scale, W = world.width;
+  const halfW = cw / 2 / effScale(), halfH = ch / 2 / effScale(), W = world.width;
   cam.x = W > 2 * halfW ? clamp(cam.x, halfW, W - halfW) : W / 2;
   cam.y = Math.min(cam.y, world.height - halfH);
 }
@@ -56,13 +60,30 @@ function render(alpha, opts = {}) {
   const ra = ship.pa + normAngle(ship.a - ship.pa) * alpha;
   drawSky(th, 0);
 
+  const sc = effScale();
   const sh = shake * shake * CONFIG.shakeMax * dpr;
-  const ox = cw / 2 - cam.x * scale + rand(-sh, sh), oy = ch / 2 - cam.y * scale + rand(-sh, sh);
-  ctx.setTransform(scale, 0, 0, scale, ox, oy);
+  const ox = cw / 2 - cam.x * sc + rand(-sh, sh), oy = ch / 2 - cam.y * sc + rand(-sh, sh);
+  ctx.setTransform(sc, 0, 0, sc, ox, oy);
+
+  // feixe do sinal (atrás de tudo)
+  if (fx.beam > 0) {
+    const b = fx.beam, x = fx.beamX, y = fx.beamY, t = performance.now() / 1000;
+    const gr = ctx.createLinearGradient(0, y, 0, y - 2500);
+    gr.addColorStop(0, `rgba(160,240,255,${0.9 * b})`); gr.addColorStop(1, 'rgba(120,200,255,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    const w = 6 + 3 * Math.sin(t * 9);
+    ctx.fillStyle = gr; ctx.fillRect(x - w * b, y - 2500, 2 * w * b, 2500);
+    ctx.fillStyle = `rgba(200,250,255,${b})`; ctx.fillRect(x - 1.5, y - 2500, 3, 2500);
+    for (const r of fx.rings) { const a = Math.max(0, 1 - r.r / 260);
+      ctx.strokeStyle = `rgba(160,240,255,${a * b})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - r.h, r.r, r.r * 0.25, 0, 0, TAU); ctx.stroke(); }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
 
   // obstáculos
   for (const o of world.obstacles) {
     if (o.kind === 'slab') continue;
+    if (o.kind === 'mast') { drawMast(o); continue; }
     ctx.beginPath(); o.poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
     if (o.kind === 'tower') { ctx.fillStyle = '#2b303d'; ctx.fill(); ctx.strokeStyle = '#6b7488'; ctx.lineWidth = 1.5; ctx.stroke();
       const [x1, top] = o.poly[0], x2 = o.poly[1][0];
@@ -133,14 +154,35 @@ function render(alpha, opts = {}) {
     ctx.fillStyle = '#4ef08a'; ctx.fillRect(x, y, w * opts.boarding, 5);
   }
 
+  // raio
+  if (fx.bolt && fx.bolt.life > 0) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(220,235,255,${fx.bolt.life * 2})`; ctx.lineWidth = 3;
+    ctx.beginPath(); fx.bolt.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.globalCompositeOperation = 'source-over';
+  }
+
   if (flash > 0) {
     ctx.fillStyle = `rgba(255,220,160,${flash * 0.5})`;
     ctx.beginPath(); ctx.arc(ship.x, ship.y, 30 + (1 - flash) * 90, 0, TAU); ctx.fill();
   }
 
+  // chuva e clarão (espaço de tela)
+  if (fx.storm > 0.01) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const slant = clamp(fx.wind * 0.06, -0.8, 0.8), len = 22 * dpr, t = performance.now() / 1000;
+    ctx.strokeStyle = `rgba(190,220,255,${0.35 * fx.storm})`; ctx.lineWidth = 1.2 * dpr; ctx.beginPath();
+    for (const d of RAIN) {
+      const y = mod(d.y * ch + t * 900 * dpr * d.s - cam.y * sc * 0.6, ch + len), x = mod(d.x * cw + slant * y - cam.x * sc * 0.6, cw);
+      ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len);
+    }
+    ctx.stroke();
+    ctx.fillStyle = `rgba(10,20,25,${0.25 * fx.storm})`; ctx.fillRect(0, 0, cw, ch);
+  }
+  if (fx.flash > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(225,240,255,${fx.flash * 0.55})`; ctx.fillRect(0, 0, cw, ch); }
+
   // seta na borda da tela apontando para o objetivo fora de vista
   if (opts.target && shipState !== 'crashed') {
-    const p = opts.target, tx = ((p.x1 + p.x2) / 2) * scale + ox, ty = (p.y - 10) * scale + oy, m = 46 * dpr;
+    const p = opts.target, tx = ((p.x1 + p.x2) / 2) * sc + ox, ty = (p.y - 10) * sc + oy, m = 46 * dpr;
     if (tx < 0 || tx > cw || ty < 0 || ty > ch) {
       const cx = cw / 2, cy = ch / 2, dx = tx - cx, dy = ty - cy;
       const k = Math.min((cw / 2 - m) / Math.abs(dx || 1e-6), (ch / 2 - m) / Math.abs(dy || 1e-6));
@@ -155,6 +197,17 @@ function render(alpha, opts = {}) {
       ctx.fillText(dist.toFixed(0) + ' m', ax / dpr - Math.cos(ang) * 26, ay / dpr - Math.sin(ang) * 26 + 4);
     }
   }
+}
+
+function drawMast(o) {
+  const x = o.x, top = o.top, bot = groundY(x) + 4;
+  ctx.strokeStyle = '#8a95ad'; ctx.lineWidth = 1.2; ctx.beginPath();
+  ctx.moveTo(x - 5, bot); ctx.lineTo(x - 2, top); ctx.moveTo(x + 5, bot); ctx.lineTo(x + 2, top);
+  for (let y = bot; y > top + 8; y -= 12) { const k = (bot - y) / (bot - top), w = 5 - 3 * k; ctx.moveTo(x - w, y); ctx.lineTo(x + w, y - 12); ctx.moveTo(x + w, y); ctx.lineTo(x - w, y - 12); }
+  ctx.stroke();
+  ctx.strokeStyle = '#c3cadb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x - 6, top + 10, 9, 4, -0.6, 0, TAU); ctx.stroke();
+  const on = Math.sin(performance.now() / 300) > 0;
+  ctx.fillStyle = fx.beam > 0 ? '#bff4ff' : on ? '#ff4a4a' : '#5a1a1a'; ctx.beginPath(); ctx.arc(x, top - 2, 2.5, 0, TAU); ctx.fill();
 }
 
 function drawShip(x, y, a, opts) {

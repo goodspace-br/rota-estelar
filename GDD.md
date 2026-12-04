@@ -115,6 +115,16 @@ Cenário: rajadas fortes; buscar a Dra. Luma num posto de campo e levá-la à es
 - ONDINA: "Coordenadas de um lugar que não existe nos nossos mapas."
 - ONDINA: "Neo, continue com as entregas. Mas fique de ouvido no rádio."
 
+**Clímax da M6 (o final épico):** quando a Dra. Luma embarca, a tempestade fecha: rajadas de até 10 m/s contra o sentido de voo, chuva, relâmpagos com trovão e trilha de clímax. Rádio curto durante o voo (não pausa):
+- ONDINA: "Neo, a tempestade está fechando. Você tem uma janela, não duas."
+- DRA. LUMA: "O sinal ficou mais forte. Parece que está... respondendo à tempestade."
+- NEO: "Segura firme, doutora. A gente desce na calmaria."
+- (a menos de 45 m da estação) ONDINA: "Estação à vista. Luzes de pouso acesas pra você."
+
+Cena final (≈7 s, pula com toque/espaço): a tempestade cessa, a câmera se afasta, a antena da estação dispara um feixe com o sinal para o céu (anéis + bipes no padrão do gravador), "SINAL RECEBIDO — Não é ruído. É uma mensagem." Depois: rádio "depois", resultado e a tela "Continua...".
+
+*(Falas do clímax escritas na Etapa 3 — revisar.)*
+
 Tela final da fatia: "Continua..." + total de estrelas.
 
 ## Etapa 4 — Polimento da fatia vertical

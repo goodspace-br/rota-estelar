@@ -74,6 +74,10 @@ const sfx = {
   credit() { if (!actx) return; const t = actx.currentTime; tone(1568, t, 0.08, { type: 'square', vol: 0.05 }); tone(2093, t + 0.05, 0.12, { type: 'square', vol: 0.05 }); },
   board() { if (!actx) return; const t = actx.currentTime; [523, 659, 784].forEach((f, i) => tone(f, t + i * 0.08, 0.3, { type: 'triangle', vol: 0.18 })); },
   refuel() { if (!actx) return; tone(300, actx.currentTime, 0.4, { type: 'triangle', vol: 0.12, slideTo: 700 }); },
+  thunder(delay = 0) { if (!actx) return; const t = actx.currentTime + delay;
+    noiseHit(t, 2.2, { from: 700, to: 40, vol: 1.6 }); noiseHit(t, 0.25, { from: 3000, to: 400, vol: 0.5, buf: whiteBuf }); },
+  signal() { if (!actx) return; const t = actx.currentTime;
+    [880, 1320, 990, 1320].forEach((f, i) => tone(f, t + i * 0.14, 0.12, { vol: 0.12 })); },
   buy() { if (!actx) return; const t = actx.currentTime; [392, 523, 659, 784].forEach((f, i) => tone(f, t + i * 0.06, 0.25, { type: 'square', vol: 0.06 })); },
 };
 
@@ -123,6 +127,26 @@ const TRACKS = {
       const c = CHORDS[chord], pat = [0, 1, 2, 3, 2, 1, 2, 3];
       pat.forEach((k, i) => pluck(c[k] + 12, t + i * 0.4, 0.035));
       if (b % 4 === 3) horn(c[2] + 12, t + 1.6, 1.6, 0.04);
+    } },
+  climax: { bar: 2.0, prog: ['Dm', 'Bb', 'C', 'A'],
+    melody: [[[74, 0, 1], [77, 1, 1]], [[79, 0, 1.5], [77, 1.5, 0.5]], [[76, 0, 1], [72, 1, 1]], [[73, 0, 2]],
+             [[74, 0, 0.5], [77, 0.5, 0.5], [81, 1, 1]], [[82, 0, 1.5], [81, 1.5, 0.5]], [[79, 0, 1], [76, 1, 1]], [[81, 0, 2]]],
+    play(t, b, chord) {
+      pad(CHORDS[chord], t, this.bar, 0.04);
+      for (let i = 0; i < 8; i++) bass(BASS[chord] + (i % 2 ? 12 : 0), t + i * 0.25, 0.22, 0.11);
+      timp(t, 0.4); timp(t + 1.0, 0.25);
+      if (b % 4 === 3) { timp(t + 1.5, 0.2); timp(t + 1.75, 0.3); }
+      for (let i = 0; i < 8; i++) tick(t + i * 0.25 + 0.125, 0.02);
+      if (b >= 2) for (const [n, at, d] of this.melody[b % 8]) horn(n, t + at, d, 0.08);
+    } },
+  ending: { bar: 2.6, prog: ['D', 'Bb', 'F', 'D'],
+    play(t, b, chord) {
+      if (b > 4) return;
+      pad(CHORDS[chord], t, this.bar * 1.1, 0.045); bass(BASS[chord], t, 2.4, 0.14);
+      if (b === 0) { [62, 66, 69].forEach((n, i) => horn(n, t + i * 0.18, 0.35, 0.1)); horn(74, t + 0.54, 1.9, 0.11); horn(69, t + 0.54, 1.9, 0.07); timp(t + 0.54, 0.5); }
+      if (b === 1) { horn(74, t, 1.2, 0.09); horn(77, t + 1.2, 1.3, 0.09); }
+      if (b === 2) { horn(81, t, 2.4, 0.1); timp(t, 0.3); }
+      if (b === 3) { horn(78, t, 2.6, 0.1); horn(74, t, 2.6, 0.07); horn(69, t, 2.6, 0.06); timp(t, 0.45); timp(t + 1.3, 0.3); }
     } },
   mission: { bar: 3.0, prog: ['Dm', 'Dm', 'Bb', 'A'],
     play(t, b, chord) {

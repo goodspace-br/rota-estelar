@@ -10,6 +10,7 @@
 //          Se a plataforma ficar bem acima do chão, o jogo ergue uma torre embaixo.
 // rocks:   rochas flutuantes [cx, cy, raio, semente].
 // pillars: pilares [x1, x2, topo].
+// masts:   antenas [x, topo] (sólidas, desenhadas como treliça com prato).
 // start:   { pad: 'id' } (nasce pousado) ou { x, y } (nasce no ar).
 // wind:    vento da missão (veja Vendaval). drag do planeta = arrasto do ar.
 // type:    'entrega' (pousar em dest) | 'resgate' (pousar em pickup, esperar o
@@ -198,6 +199,19 @@ const PLANETS = [
         start: { pad: 'hangar' },
         pickup: 'posto', passenger: 'Dra. Luma',
         dest: 'estacao',
+        masts: [[2090, 600]],     // antena da estação: [x, topo] (sólida)
+        // Clímax: começa quando a passageira embarca.
+        climax: {
+          wind: { calm: 1.5, peak: 10, period: 7, dir: -1 },
+          during: [               // [segundos após o embarque, QUEM, fala]
+            [2.8, 'ONDINA', 'Neo, a tempestade está fechando. Você tem uma janela, não duas.'],
+            [8.5, 'LUMA', 'O sinal ficou mais forte. Parece que está... respondendo à tempestade.'],
+            [14.5, 'NEO', 'Segura firme, doutora. A gente desce na calmaria.'],
+          ],
+          near: ['ONDINA', 'Estação à vista. Luzes de pouso acesas pra você.'],   // a menos de 45 m do destino
+        },
+        ending: 'sinal',          // cena final: feixe da antena
+
         radio: {
           before: [
             ['LUMA', 'O sinal que o Dante gravou não vem de nenhuma colônia. Vem de fora do mapa.'],
