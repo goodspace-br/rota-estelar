@@ -49,7 +49,7 @@ const SPEAKERS = {
 
 // Primeira vez que entra no Mapa
 const INTRO_RADIO = [
-  ['ONDINA', 'Bem-vindo à Rota Estelar, Neo. A rede de transporte caiu e as colônias estão isoladas.'],
+  ['ONDINA', 'Bem-vindo à Rota Estelar, Neo. A rede de transporte caiu, ninguém sabe por quê, e as colônias estão isoladas.'],
   ['ONDINA', 'Sobraram naves pequenas como a sua. Velha, mas pousa onde cargueiro nenhum pousa.'],
   ['ONDINA', 'Primeira parada: Lua Ferrugem. Gravidade baixa, ótima pra pegar a mão.'],
 ];
@@ -225,23 +225,24 @@ const PLANETS = [
           wind: { calm: 1.5, peak: 10, period: 7, dir: -1 },
           during: [               // [segundos após o embarque, QUEM, fala]
             [2.8, 'ONDINA', 'Neo, a tempestade está fechando. Você tem uma janela, não duas.'],
-            [8.5, 'LUMA', 'O sinal ficou mais forte. Parece que está... respondendo à tempestade.'],
+            [8.5, 'LUMA', 'O sinal está mais forte aqui. Atravessa a tempestade como se ela nem existisse.'],
             [14.5, 'NEO', 'Segura firme, doutora. A gente desce na calmaria.'],
           ],
           near: ['ONDINA', 'Estação à vista. Luzes de pouso acesas pra você.'],   // a menos de 45 m do destino
         },
         ending: 'sinal',          // cena final: feixe da antena
         chapterEnd: { kicker: 'FIM DO CAPÍTULO 1', title: 'Continua...',
-          text: 'Coordenadas de um lugar que não existe nos mapas. O rádio está ligado, Neo.' },
+          text: 'Coordenadas de um planeta abandonado há quarenta anos. O rádio está ligado, Neo.' },
 
         radio: {
           before: [
-            ['LUMA', 'O sinal que o Dante gravou não vem de nenhuma colônia. Vem de fora do mapa.'],
+            ['LUMA', 'O sinal que o Dante gravou não vem de nenhuma colônia. Vem de um lugar onde ninguém mais vai.'],
             ['LUMA', 'Me leve até a estação principal. Preciso do computador grande.'],
           ],
           after: [
             ['LUMA', 'Não é aleatório. São coordenadas.'],
-            ['ONDINA', 'Coordenadas de um lugar que não existe nos nossos mapas.'],
+            ['ONDINA', 'Coordenadas de Eco. Um planeta abandonado há quarenta anos.'],
+            ['LUMA', 'E tem mais: o sinal ficou forte na mesma semana em que a rede caiu.'],
             ['ONDINA', 'Neo, continue com as entregas. Mas fique de ouvido no rádio.'],
           ],
         },
@@ -288,13 +289,13 @@ const PLANETS = [
         crystals: [[5300, 7], [5900, 9], [6050, 6]],
         radio: {
           before: [
-            ['LUMA', 'As coordenadas apontam pra Eco, o planeta vizinho. Ninguém pousa lá há quarenta anos.'],
+            ['LUMA', 'Vamos a Eco. Desde que o posto avançado foi evacuado, ninguém pousa lá. Quarenta anos.'],
             ['ONDINA', 'Suba até sair do ar de Vendaval. Lá em cima não tem vento nem freio: tudo que você acelerar, vai ter que frear.'],
             ['ONDINA', 'Deixei boias no caminho. Se der errado, você recomeça na última.'],
           ],
           after: [
             ['NEO', 'Pousado em Eco. O chão... está vibrando.'],
-            ['LUMA', 'Não é o chão, Neo. É o sinal. Ele vem de dentro do planeta.'],
+            ['LUMA', 'Não é o chão, Neo. É o sinal. Ele vem daqui, de algum lugar embaixo de nós.'],
           ],
         },
         talk: [
@@ -327,11 +328,11 @@ const PLANETS = [
         dest: 'camara',
         radio: {
           before: [
-            ['LUMA', 'O sinal sai de uma caverna perto da clareira. Preciso de um sensor lá dentro.'],
+            ['LUMA', 'O sinal ecoa numa caverna perto da clareira. Um sensor lá dentro me diz de onde ele vem.'],
             ['LUMA', 'Lá embaixo é escuro. Seu farol aponta pra onde a nave aponta.'],
           ],
           after: [
-            ['LUMA', 'Sensor ligado. A caverna inteira vibra na frequência do sinal.'],
+            ['LUMA', 'Sensor ligado. O sinal vem de mais fundo, de um vale ao norte. E o sensor... respondeu a ele.'],
             ['ONDINA', 'Neo, notícia ruim. O Dante pegou a nave da mina e veio atrás de você.'],
             ['ONDINA', 'Perdemos contato com ele há uma hora.'],
           ],
@@ -367,12 +368,12 @@ const PLANETS = [
         dest: 'clareira',
         radio: {
           before: [
-            ['ONDINA', 'O último sinal do Dante veio do outro lado das colinas. E já anoiteceu.'],
+            ['ONDINA', 'A última mensagem do Dante veio do outro lado das colinas. E já anoiteceu.'],
             ['LUMA', 'Cuidado: a gravidade aqui pulsa no ritmo do sinal. Os cristais brilham antes.'],
           ],
           after: [
             ['DANTE', 'Lá no fundo do vale tem uma estrutura. Lisa, enorme. Não fomos nós que construímos.'],
-            ['LUMA', 'E o sinal mudou. Agora ele vem de longe, do limite do sistema.'],
+            ['LUMA', 'E chegou um sinal novo, fraco, do limite do sistema. Logo depois que meu sensor respondeu.'],
             ['NEO', 'Então a rota continua.'],
           ],
         },
@@ -383,7 +384,7 @@ const PLANETS = [
           ['near', 'ONDINA', 'Clareira à vista. Traz esse teimoso pra casa.'],
         ],
         chapterEnd: { kicker: 'FIM DO CAPÍTULO 2', title: 'Continua...',
-          text: 'Uma estrutura que ninguém construiu. Um sinal vindo do limite do sistema. Falta pouco, Neo.' },
+          text: 'Uma estrutura que nenhum humano construiu. Uma resposta vinda do limite do sistema. Falta pouco, Neo.' },
       },
       {
         id: 'm10', title: 'A estrutura', type: 'entrega',
@@ -410,19 +411,20 @@ const PLANETS = [
         dest: 'estrutura',
         ending: 'estrutura',      // cena: a estrutura projeta a história
         holoLines: [              // falas durante a cena: [segundos, QUEM, fala]
-          [1.2, 'LUMA', 'São eles. Os construtores. Eles viviam aqui.'],
-          [4.6, 'LUMA', 'Uma arma... deu errado. Foi isso que enlouqueceu o planeta.'],
-          [8.0, 'LUMA', 'Uma nave escapou. O sinal é dela. É um pedido de socorro.'],
+          [1.2, 'LUMA', 'São eles. Os últimos de um povo antigo, escondidos no fundo de Eco.'],
+          [4.6, 'LUMA', 'Uma arma deu errado. A energia dela ficou presa aqui e pulsa junto com o sinal.'],
+          [8.0, 'LUMA', 'Uma nave escapou. Esta estrutura repete o pedido de socorro dela.'],
         ],
         radio: {
           before: [
-            ['ONDINA', 'O Dante marcou onde viu a estrutura. Fundo do cânion, onde a luz quase não chega.'],
+            ['ONDINA', 'O Dante marcou onde viu a estrutura. Fundo do vale, num cânion onde a luz quase não chega.'],
             ['LUMA', 'Eu vou junto. Se aquilo guarda alguma resposta, preciso ver com meus olhos.'],
             ['DANTE', 'E fiquem de olho nas paredes. Elas desabam sozinhas.'],
           ],
           after: [
-            ['ONDINA', 'Quarenta anos atrás, Eco enlouqueceu de um dia pro outro. As colônias fugiram sem saber por quê.'],
-            ['LUMA', 'Agora sabemos. E a nave que escapou ainda está chamando, à deriva no limite do sistema.'],
+            ['ONDINA', 'Quarenta anos atrás, Eco enlouqueceu de um dia pro outro. O posto avançado foi evacuado sem saber por quê.'],
+            ['LUMA', 'Agora sabemos. E a estrutura está chamando cada vez mais alto. Foi isso que derrubou a nossa rede.'],
+            ['LUMA', 'A nave deles dormiu quarenta anos à deriva, no limite do sistema. Agora acordou. E sabe que alguém ouviu.'],
             ['NEO', 'Então vamos levar suprimentos. E trazer todo mundo pra casa.'],
           ],
         },
@@ -470,6 +472,7 @@ const PLANETS = [
                 [1850, 720, 45, 66], [2000, 940, 40, 67], [3520, 640, 45, 68], [3480, 1080, 40, 69]],
         start: { pad: 'cargueiro' },
         passenger: 'a tripulação', passengerUp: 'TRIPULAÇÃO',
+        boardText: 'Entregando suprimentos e embarcando... fique parado',
         route: [['pickup', 'docaA'], ['drop', 'cargueiro'], ['pickup', 'docaB'], ['dest', 'cargueiro']],
         reactor: { after: 2, time: 80 },   // depois do 2º embarque, o reator tem 80 s
         beings: true, sparks: true,
@@ -477,23 +480,24 @@ const PLANETS = [
         radio: {
           before: [
             ['ONDINA', 'Trouxe o cargueiro da estação até o limite do sistema. É o mais perto que ele chega.'],
-            ['LUMA', 'A nave deles está morrendo. Leve os suprimentos e traga a tripulação para o cargueiro.'],
+            ['LUMA', 'Eles saíram da hibernação sem quase nada, e a nave está morrendo. Leve os suprimentos e traga todos para o cargueiro.'],
             ['ONDINA', 'Duas viagens. A doca de cima primeiro. O hangar de baixo só tem entrada pela popa.'],
           ],
           after: [
             ['LUMA', 'Eles disseram uma palavra só. Repetiram até eu entender.'],
             ['LUMA', 'Obrigado.'],
+            ['ONDINA', 'A estrutura em Eco ficou em silêncio. E a rede de transporte acabou de voltar.'],
             ['ONDINA', 'Rota Estelar, aqui é a base. Todas as naves, voltem pra casa.'],
             ['NEO', 'Entendido, Ondina. Voltando pra casa.'],
           ],
         },
         talk: [
-          ['board1', 'LUMA', 'Eles estão a bordo. Estão... brilhando. Acho que é assim que eles sorriem.'],
+          ['board1', 'NEO', 'Eles estão a bordo. Estão... brilhando. Acho que é assim que eles sorriem.'],
           ['drop1', 'ONDINA', 'Primeiro grupo seguro. Falta o hangar de baixo: entrada pela popa.'],
           ['board2', 'ONDINA', 'O reator deles entrou em estado crítico! Oitenta segundos, Neo!'],
         ],
         chapterEnd: { kicker: 'FIM', title: 'Rota Estelar',
-          text: 'Uma entrega, um resgate e os últimos de uma civilização a salvo. Obrigado por jogar.',
+          text: 'Eco em silêncio, a rede de volta e os últimos de um povo antigo a salvo. Obrigado por jogar.',
           credits: [['Piloto', 'Neo'], ['Despachante', 'Ondina'], ['Minerador', 'Dante'], ['Cientista', 'Dra. Luma'],
                     ['Os sobreviventes', 'A tripulação da última nave'], ['Ideia, roteiro e direção', 'goodspace-br'],
                     ['Programação, arte e som', 'Claude'], ['Obrigado por jogar', 'Rota Estelar']] },

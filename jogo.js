@@ -549,7 +549,7 @@ hooks.onLand = (pad, q, st, quiet) => {
   const o = curObj();
   if (o && o.pad === pad) {
     M.qs.push(q); sfx.land(q);
-    if (o.kind === 'pickup' || o.kind === 'drop') { M.boarding = 0; showMsg(RATING[q], o.kind === 'pickup' ? 'Embarcando... fique parado' : 'Desembarcando... fique parado', 2, RATING_C[q]); }
+    if (o.kind === 'pickup' || o.kind === 'drop') { M.boarding = 0; showMsg(RATING[q], o.kind === 'pickup' ? (M.mission.boardText || 'Embarcando... fique parado') : 'Desembarcando... fique parado', 2, RATING_C[q]); }
     else finishMission();
   } else if (!quiet) { ratingMsg(); sfx.land(q); }
 };
@@ -678,7 +678,7 @@ const ENDINGS = {
       if (fx.boom) fx.boom.t += dt;
       if (!e.crew && e.t > 4.8) { e.crew = true; fx.crew = { x: (e.pad.x1 + e.pad.x2) / 2, y: e.pad.y, t: 0, n: 6 }; sfx.board(); }
       if (fx.crew) fx.crew.t += dt;
-      if (!e.msg && e.t > 7.2) { e.msg = true; showMsg('RESGATE COMPLETO', 'Os últimos de uma civilização antiga. A salvo.', 0, '#9fe8ff'); }
+      if (!e.msg && e.t > 7.2) { e.msg = true; showMsg('RESGATE COMPLETO', 'Os últimos de um povo antigo. A salvo.', 0, '#9fe8ff'); }
       return e.t > 11.5;
     },
     finish() {},

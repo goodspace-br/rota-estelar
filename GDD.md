@@ -109,15 +109,16 @@ Cenário: rajadas variáveis; plataforma pequena no alto de uma torre de antena.
 
 **MISSÃO 6 — O sinal** (Vendaval, RESGATE)
 Cenário: rajadas fortes; buscar a Dra. Luma num posto de campo e levá-la à estação principal.
-- Antes — DRA. LUMA: "O sinal que o Dante gravou não vem de nenhuma colônia. Vem de fora do mapa."
+- Antes — DRA. LUMA: "O sinal que o Dante gravou não vem de nenhuma colônia. Vem de um lugar onde ninguém mais vai."
 - DRA. LUMA: "Me leve até a estação principal. Preciso do computador grande."
 - Depois — DRA. LUMA: "Não é aleatório. São coordenadas."
-- ONDINA: "Coordenadas de um lugar que não existe nos nossos mapas."
+- ONDINA: "Coordenadas de Eco. Um planeta abandonado há quarenta anos."
+- DRA. LUMA: "E tem mais: o sinal ficou forte na mesma semana em que a rede caiu."
 - ONDINA: "Neo, continue com as entregas. Mas fique de ouvido no rádio."
 
 **Clímax da M6 (o final épico):** quando a Dra. Luma embarca, a tempestade fecha: rajadas de até 10 m/s contra o sentido de voo, chuva, relâmpagos com trovão e trilha de clímax. Rádio curto durante o voo (não pausa):
 - ONDINA: "Neo, a tempestade está fechando. Você tem uma janela, não duas."
-- DRA. LUMA: "O sinal ficou mais forte. Parece que está... respondendo à tempestade."
+- DRA. LUMA: "O sinal está mais forte aqui. Atravessa a tempestade como se ela nem existisse."
 - NEO: "Segura firme, doutora. A gente desce na calmaria."
 - (a menos de 45 m da estação) ONDINA: "Estação à vista. Luzes de pouso acesas pra você."
 
@@ -146,20 +147,18 @@ Missões mais longas e variadas. Eco libera ao completar Vendaval.
 
 Final do capítulo 2 (primeira conclusão da M9): "FIM DO CAPÍTULO 2 — Continua...".
 
-Roteiro (rascunho, para revisão do autor):
-- **M7 antes:** LUMA "As coordenadas apontam pra Eco, o planeta vizinho. Ninguém pousa lá há quarenta anos." / ONDINA "Suba até sair do ar de Vendaval. Lá em cima não tem vento nem freio: tudo que você acelerar, vai ter que frear." / ONDINA "Deixei boias no caminho. Se der errado, você recomeça na última."
-- **M7 em voo:** boia 1 ONDINA "Fora da atmosfera. Daqui pra frente é inércia pura." · boia 2 NEO "Cinturão de pedras. Devagar e sempre." · boia 3 LUMA "A gravidade de Eco está te puxando. Freie antes de descer!" · perto ONDINA "Clareira marcada. Primeiro pouso em Eco em quarenta anos. Sem pressão."
-- **M7 depois:** NEO "Pousado em Eco. O chão... está vibrando." / LUMA "Não é o chão, Neo. É o sinal. Ele vem de dentro do planeta."
-- **M8 antes:** LUMA "O sinal sai de uma caverna perto da clareira. Preciso de um sensor lá dentro." / LUMA "Lá embaixo é escuro. Seu farol aponta pra onde a nave aponta."
-- **M8 em voo:** NEO "Escuro como a mina do Dante. Só que mais bonito." · NEO "Opa! O chão está borbulhando." · LUMA "Gêiser! Espere soprar. Depois passe." · LUMA "Câmara à frente. Pouse bem no meio, por favor."
-- **M8 depois:** LUMA "Sensor ligado. A caverna inteira vibra na frequência do sinal." / ONDINA "Neo, notícia ruim. O Dante pegou a nave da mina e veio atrás de você." / ONDINA "Perdemos contato com ele há uma hora."
-- **M9 antes:** ONDINA "O último sinal do Dante veio do outro lado das colinas. E já anoiteceu." / LUMA "Cuidado: a gravidade aqui pulsa no ritmo do sinal. Os cristais brilham antes."
-- **M9 em voo:** NEO "A nave ficou leve! O que foi isso?" · LUMA "Pulso de gravidade. Alivie o motor e espere passar." · DANTE "Neo! Eu sabia que você vinha. Achei uma coisa que você precisa ver." · ONDINA "Clareira à vista. Traz esse teimoso pra casa."
-- **M9 depois:** DANTE "Lá no fundo do vale tem uma estrutura. Lisa, enorme. Não fomos nós que construímos." / LUMA "E o sinal mudou. Agora ele aponta pra fora do sistema." / NEO "Então a rota continua."
+Falas: a fonte oficial é `missoes.js` (before/talk/after de cada missão). A história completa está na seção "História (versão final)" abaixo.
 
 ## Final — A estrutura e o último pedido ✅ (falas para revisão)
 
-**História:** a estrutura foi construída por uma civilização antiga, hoje quase extinta. Há 40 anos, um teste de arma avançada deu errado e deixou Eco instável (pulsos de gravidade, gêiseres, interferência); as colônias abandonaram o planeta. A última nave sobrevivente fugiu e ficou à deriva no limite do sistema. A estrutura repete o pedido de socorro dela — é o "sinal". No final, Neo leva suprimentos e resgata a tripulação.
+**História (versão final, sem pontas soltas):**
+
+1. **O passado.** Um povo antigo, quase extinto, vivia escondido no fundo de Eco. Os humanos só tinham ali um posto avançado na superfície e nunca os viram.
+2. **Há 40 anos.** Esse povo testou uma arma avançada, e ela deu errado. A energia ficou presa no planeta e Eco "enlouqueceu": pulsos de gravidade, gêiseres, interferência. O posto humano foi evacuado sem saber por quê, e ninguém mais pousou lá. Os últimos sobreviventes fugiram numa nave e hibernaram à deriva no limite do sistema. A estrutura deles, no fundo de um vale de Eco, ficou repetindo o pedido de socorro. A energia presa da arma pulsa junto com esse sinal.
+3. **Hoje.** A nave à deriva acorda, quase sem suprimentos. A estrutura passa a chamar cada vez mais alto, e essa interferência derruba a rede de transporte das colônias. É o começo do jogo.
+4. **Capítulo 1.** O Dante grava o sinal ("estática não repete o mesmo padrão a cada 40 segundos"). A antena da Luma capta o sinal, e na M6 ela descobre que são coordenadas de Eco. Também percebe que o sinal ficou forte na mesma semana em que a rede caiu.
+5. **Capítulo 2.** Neo cruza o espaço até Eco (M7). O sensor da Luma na caverna (M8) mostra que o sinal vem de um vale ao norte, e o sensor *responde* ao sinal. O Dante vai atrás, cai e é resgatado (M9). Ele viu a estrutura. Logo depois, chega um sinal novo e fraco do limite do sistema: é a nave respondendo.
+6. **Final.** Na M10, a estrutura mostra a história num holograma: o povo, a arma, a nave que fugiu. A Luma explica que a estrutura derrubou a rede. Na M11, Neo leva suprimentos e resgata a tripulação para o cargueiro da Ondina, e a nave alienígena explode. A estrutura de Eco silencia e **a rede de transporte volta**. "Todas as naves, voltem pra casa." FIM.
 
 | # | Missão | Tipo | Desafio | Cena |
 |---|---|---|---|---|
