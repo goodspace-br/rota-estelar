@@ -250,6 +250,8 @@ function physStep(dt, i) {
   // --- integração ---
   ship.vx += ax * dt; ship.vy += ay * dt; ship.w += alpha * dt;
   ship.x += ship.vx * dt; ship.y += ship.vy * dt; ship.a = normAngle(ship.a + ship.w * dt);
+  // atrito estático: pousada nas duas pernas e sem propulsor, a nave não desliza
+  if (shipState === 'landed' && contacts === 2 && !ship.main && !ship.latL && !ship.latR) { ship.x = ship.px; ship.vx = 0; }
 
   // --- toque: avalia o impacto no primeiro contato depois de voar ---
   if (contacts > 0 && airTime > 0.08) {

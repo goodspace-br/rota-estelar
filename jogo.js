@@ -629,11 +629,12 @@ const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel
 function updateHUD() {
   const ppm = CONFIG.pxPerMeter;
   const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = ship.a * 180 / Math.PI;
-  hud.vy.textContent = (vy > 0.05 ? '↓ ' : vy < -0.05 ? '↑ ' : '  ') + Math.abs(vy).toFixed(1) + ' m/s';
+  const dz = v => Math.abs(v) < 0.05 ? 0 : v;
+  hud.vy.textContent = (vy > 0.05 ? '↓ ' : vy < -0.05 ? '↑ ' : '  ') + Math.abs(dz(vy)).toFixed(1) + ' m/s';
   hud.vy.className = vy <= P.limVy ? 'ok' : 'bad';
-  hud.vx.textContent = (vx > 0.05 ? '→ ' : vx < -0.05 ? '← ' : '  ') + Math.abs(vx).toFixed(1) + ' m/s';
+  hud.vx.textContent = (vx > 0.05 ? '→ ' : vx < -0.05 ? '← ' : '  ') + Math.abs(dz(vx)).toFixed(1) + ' m/s';
   hud.vx.className = Math.abs(vx) <= P.limVx ? 'ok' : 'bad';
-  hud.ang.textContent = ang.toFixed(0) + '°';
+  hud.ang.textContent = (Math.round(ang) || 0) + '°';
   hud.ang.className = Math.abs(ang) <= P.limAng ? 'ok' : 'bad';
   if (mode === 'mission') {
     hud.time.textContent = fmtTime(M.time) + ' / ' + fmtTime(M.mission.par);
