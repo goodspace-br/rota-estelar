@@ -11,6 +11,7 @@
 // rocks:   rochas flutuantes [cx, cy, raio, semente].
 // pillars: pilares [x1, x2, topo].
 // start:   { pad: 'id' } (nasce pousado) ou { x, y } (nasce no ar).
+// wind:    vento da missão (veja Vendaval). drag do planeta = arrasto do ar.
 // type:    'entrega' (pousar em dest) | 'resgate' (pousar em pickup, esperar o
 //          embarque, depois pousar em dest).
 // par:     tempo-meta em segundos (3ª estrela). fuel: segundos de propulsor (PILOTO).
@@ -38,7 +39,7 @@ const PLANETS = [
     name: 'LUA FERRUGEM',
     blurb: 'Gravidade baixa, sem atmosfera.',
     gravityMul: 0.6,          // × CONFIG.gravity
-    drag: 0,                  // arrasto do ar (Etapa 3)
+    drag: 0,                  // sem atmosfera
     unlock: null,
     theme: {
       planet: ['#e0805a', '#7a2f1c'],                // cores do ícone no mapa
@@ -116,9 +117,9 @@ const PLANETS = [
   {
     id: 'vendaval',
     name: 'VENDAVAL',
-    blurb: 'Atmosfera, arrasto e vento.',
+    blurb: 'Atmosfera densa: o ar freia a nave e o vento empurra.',
     gravityMul: 1.2,
-    drag: 0,                  // Etapa 3
+    drag: 0.3,                // 1/s — arrasto do ar (o vento age através dele)
     unlock: { planet: 'ferrugem', text: 'Complete a Lua Ferrugem' },
     theme: {
       planet: ['#8fe0b0', '#1f5a4a'],
@@ -126,25 +127,77 @@ const PLANETS = [
       groundTop: '#3e5a48', groundBottom: '#101a14', edge: '#86c2a0',
       rock: '#2c3e36', rockEdge: '#6a9a84',
     },
-    // Missões 4–6 entram na Etapa 3 (cenários, vento e rajadas). Falas já prontas:
+    // wind: { speed } = vento constante (m/s, + para a direita)
+    //       { calm, peak, period } = rajadas em ondas (m/s, m/s, s). dir: 1 direita, -1 esquerda.
     missions: [
-      { id: 'm4', title: 'Remédios contra o vento', type: 'entrega', soon: true,
+      {
+        id: 'm4', title: 'Remédios contra o vento', type: 'entrega',
+        hint: 'O vento empurra para a direita: compense antes de descer',
+        base: 120, starBonus: 35, par: 35, fuel: 40,
+        width: 1800,
+        terrain: [[0, 700], [150, 720], [320, 720], [450, 690], [600, 560], [720, 520], [840, 580], [980, 700],
+                  [1150, 770], [1400, 770], [1600, 740], [1800, 700]],
+        rough: 12,
+        pads: [
+          { id: 'hangar', x: 230, w: 100, y: 720, label: '' },
+          { id: 'estacao', x: 1290, w: 110, y: 770, label: 'ESTAÇÃO' },
+        ],
+        pillars: [[1400, 1460, 380]],
+        wind: { speed: 3 },
+        start: { pad: 'hangar' },
+        dest: 'estacao',
         radio: {
           before: [
             ['ONDINA', 'Vendaval tem atmosfera. Isso quer dizer ar freando a nave e vento empurrando.'],
             ['ONDINA', 'A Dra. Luma precisa de remédios na estação. Compense o vento antes de descer.'],
           ],
           after: [['LUMA', 'Chegou inteiro? Em Vendaval isso é raro. Obrigada.']],
-        } },
-      { id: 'm5', title: 'Antena no topo', type: 'entrega', soon: true,
+        },
+      },
+      {
+        id: 'm5', title: 'Antena no topo', type: 'entrega',
+        hint: 'Rajadas em ondas: espere a calmaria e desça',
+        base: 140, starBonus: 40, par: 40, fuel: 45,
+        width: 1700,
+        terrain: [[0, 760], [150, 770], [330, 770], [500, 740], [700, 700], [900, 760], [1100, 800], [1300, 780],
+                  [1500, 740], [1700, 720]],
+        rough: 12,
+        pads: [
+          { id: 'base', x: 240, w: 100, y: 770, label: '' },
+          { id: 'antena', x: 1100, w: 70, y: 380, label: 'ANTENA' },
+        ],
+        rocks: [[760, 330, 38, 31]],
+        wind: { calm: 0.5, peak: 7, period: 9, dir: 1 },
+        start: { pad: 'base' },
+        dest: 'antena',
         radio: {
           before: [
             ['LUMA', 'Minha antena precisa de uma peça nova. Fica no topo da torre.'],
             ['LUMA', 'As rajadas vêm em ondas. Espere a calmaria e desça.'],
           ],
           after: [['LUMA', 'Antena funcionando. E... captei uma coisa estranha.']],
-        } },
-      { id: 'm6', title: 'O sinal', type: 'resgate', soon: true,
+        },
+      },
+      {
+        id: 'm6', title: 'O sinal', type: 'resgate',
+        hint: 'Rajadas fortes contra você: avance na calmaria',
+        base: 170, starBonus: 45, par: 60, fuel: 60,
+        width: 2400,
+        terrain: [[0, 760], [150, 770], [300, 770], [420, 700], [520, 640], [600, 640], [700, 700], [850, 780],
+                  [1000, 760], [1150, 700], [1300, 740], [1450, 620], [1550, 600], [1700, 700], [1850, 780],
+                  [2100, 780], [2250, 750], [2400, 720]],
+        rough: 12,
+        pads: [
+          { id: 'hangar', x: 210, w: 100, y: 770, label: '' },
+          { id: 'posto', x: 560, w: 90, y: 640, label: 'POSTO DE CAMPO' },
+          { id: 'estacao', x: 1980, w: 130, y: 780, label: 'ESTAÇÃO PRINCIPAL' },
+        ],
+        pillars: [[1220, 1270, 430]],
+        rocks: [[1700, 380, 44, 41]],
+        wind: { calm: 1, peak: 8, period: 8, dir: -1 },
+        start: { pad: 'hangar' },
+        pickup: 'posto', passenger: 'Dra. Luma',
+        dest: 'estacao',
         radio: {
           before: [
             ['LUMA', 'O sinal que o Dante gravou não vem de nenhuma colônia. Vem de fora do mapa.'],
@@ -155,7 +208,8 @@ const PLANETS = [
             ['ONDINA', 'Coordenadas de um lugar que não existe nos nossos mapas.'],
             ['ONDINA', 'Neo, continue com as entregas. Mas fique de ouvido no rádio.'],
           ],
-        } },
+        },
+      },
     ],
   },
 ];

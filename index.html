@@ -44,6 +44,7 @@
   #hFuelBar.low { background: #ff5a5a; }
   #hFuelTxt { position: absolute; right: 4px; top: -5px; font-size: 13px; color: #fff; }
   #hHull { color: #ff9a8a; }
+  #hWind { color: #9fe0ff; } #hWind.gust { color: #ffb36b; }
   #hHull:empty, #hLab:empty { display: none !important; }
 
   #obj { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
@@ -149,6 +150,11 @@
   .kv div { display: flex; justify-content: space-between; gap: 10px; } .kv span { color: var(--dim); }
   #resCredits b { color: var(--amber); } #resCredits .tot { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; font-size: 18px; }
   #resUnlock { color: #4ef08a; font: 700 16px var(--head); }
+  #scrEnd { flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center;
+    background: radial-gradient(ellipse at 50% 110%, rgba(143,224,176,.25), transparent 60%), rgba(3,5,12,.5); }
+  #scrEnd .kicker { font: 700 14px var(--head); color: #9fe0ff; letter-spacing: 3px; }
+  #scrEnd h1 { font-size: clamp(44px, 10vw, 88px); }
+  .endtxt { color: #c5cde0; max-width: 460px; font-size: 17px; margin: 0; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 
   /* --------- modais --------- */
@@ -186,6 +192,7 @@
   <div class="row"><span class="k">Ângulo</span><b id="hAng">0°</b></div>
   <div class="row mis-only"><span class="k">Tempo</span><b id="hTime"></b></div>
   <div class="row mis-only" style="align-items:center"><span class="k">Combustível</span><div class="fuel"><div id="hFuelBar"></div><span id="hFuelTxt"></span></div></div>
+  <div class="row" id="hWindRow" style="display:none"><span class="k">Vento</span><b id="hWind"></b></div>
   <div id="hHull" class="mis-only"></div>
   <div id="hLab" class="k lab-only"></div>
 </div>
@@ -254,6 +261,15 @@
   <div class="kv" id="resCredits"></div>
   <div id="resUnlock"></div>
   <div class="actions"><button class="btn" id="resAgain">Repetir</button><button class="btn primary" id="resNext">Continuar</button></div>
+</section>
+
+<!-- Final da fatia -->
+<section class="screen" id="scrEnd">
+  <div class="kicker">FIM DO CAPÍTULO 1</div>
+  <h1>Continua...</h1>
+  <p class="endtxt">Coordenadas de um lugar que não existe nos mapas. O rádio está ligado, Neo.</p>
+  <div class="chip cr" id="endStars" style="font-size:22px"></div>
+  <button class="btn primary" id="endBack">Voltar ao mapa</button>
 </section>
 
 <!-- Opções -->

@@ -53,7 +53,7 @@ Progresso, créditos, upgrades e dificuldade salvos em localStorage (com try/cat
 
 Som estilo cinematográfico, aventura, combinando com a situação do jogo.
 
-## Etapa 3 — Fatia vertical: 2 planetas, 6 missões, garagem
+## Etapa 3 — Fatia vertical: 2 planetas, 6 missões, garagem ✅
 
 Objetivo: validar se o ciclo missão → créditos → upgrade → missão mais difícil é divertido.
 
@@ -146,3 +146,9 @@ Não implementar os outros planetas, a carga pendurada no cabo nem upgrades alé
 - **Batida leve (TRANQUILO):** casco/toque acima do limite até `CONFIG.lightHitSpeed` (6 m/s) gasta 1 ponto de casco e a nave ricocheteia; 0,8 s de invulnerabilidade.
 - **Economia (Lua Ferrugem):** bases 60/80/100, bônus 20/25/30 por estrela → 315 a 465 créditos na primeira passada. Upgrades nível 1: Motor 260, Amortecedores 220 → dá 1 upgrade com folga; os dois só com quase tudo 3 estrelas.
 - **Trilha:** procedural, em Ré menor (i–VI–III–VII), com climas de título (trompa + tímpano), mapa (arpejo calmo), missão (pulso tenso) e fanfarra de missão cumprida.
+- **Atmosfera (Vendaval):** arrasto linear de 0,3/s; o vento age pelo arrasto, `a = arrasto × (vento − v)`. Por isso o empurrão é máximo com a nave parada e some quando ela acompanha o vento.
+- **Vento vs. limite de ângulo:** no esquema A a única força lateral vem de inclinar a nave. Para ficar parado contra o vento é preciso inclinar ≈ atan(arrasto × vento / g). Com 5 m/s isso dava ~15°, acima do limite de pouso (10°). Por isso: M4 com vento constante de 3 m/s (~7° de inclinação para segurar posição); nas rajadas o pico é forte (7–8 m/s) e a calmaria é fraca (0,5–1 m/s), então descer na calmaria é a solução.
+- **Rajadas:** ciclo com ~60% de calmaria, subida suave, pico e descida (M5: ciclo de 9 s, pico 7 m/s; M6: ciclo de 8 s, pico 8 m/s contra o sentido de voo).
+- **Economia (Vendaval):** bases 120/140/170, bônus 35/40/45 por estrela.
+- **Teste automático:** um piloto automático com compensação de vento completa as 6 missões; a M6 fica bem mais estável com Motor nível 1 (sem ele, o robô ainda falha às vezes), o que é a progressão desejada. As metas de tempo ainda precisam de teste humano.
+- **Tela final:** "Continua..." + total de estrelas aparece na primeira conclusão da M6.

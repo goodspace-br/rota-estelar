@@ -56,8 +56,17 @@ function computeParams() {
     k: C.suspensionK, c: C.suspensionC * (1 + am * U.amortecedores.dampingPerLevel),
     travel: C.legTravel * (1 + am * U.amortecedores.travelPerLevel),
     limVy: C.landMaxVy * lim, limVx: C.landMaxVx * lim, limAng: C.landMaxAngle * lim,
-    drag: M.planet.drag || 0, windX: 0,
+    drag: M.planet.drag || 0, windX: windAt(M.mission.wind, M.windT),
   };
+}
+
+// Vento (m/s, + para a direita): constante ou rajadas em ondas (calmaria → subida → pico → descida)
+function windAt(w, t) {
+  if (!w) return 0;
+  if (w.speed != null) return w.speed + Math.sin(t * 1.3) * 0.3;
+  const ph = (t % w.period) / w.period, ss = x => x * x * (3 - 2 * x);
+  const k = ph < 0.55 ? 0 : ph < 0.65 ? ss((ph - 0.55) / 0.1) : ph < 0.85 ? 1 : ph < 0.95 ? 1 - ss((ph - 0.85) / 0.1) : 0;
+  return (w.dir || 1) * (w.calm + (w.peak - w.calm) * k + Math.sin(t * 2.3) * 0.4 * k);
 }
 
 // =====================================================================
@@ -251,7 +260,7 @@ function startMission(planet, mission, withRadio) {
 }
 function resetAttempt() {
   const d = diff();
-  Object.assign(M, { passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null, obj: 0 });
+  Object.assign(M, { passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null, obj: 0, windT: 0 });
   M.fuelMax = M.mission.fuel * d.fuelMul; M.fuel = M.fuelMax;
   M.hull = M.hullMax = d.hullHits;
   P = computeParams(); placeShip(); snapCamera();
@@ -272,6 +281,7 @@ function updateObjective() { $('obj').textContent = M && !M.finished ? objective
 
 function missionStep(dt) {
   if (M.timing) M.time += dt;
+  M.windT += dt;
   // combustível
   if (isFinite(M.fuelMax) && shipState !== 'crashed') {
     const before = M.fuel;
@@ -343,7 +353,7 @@ function finishMission() {
   save.missions[m.id] = { done: true, stars: Math.max(prev.stars, stars), best: prev.best ? Math.min(prev.best, M.time) : M.time };
   save.credits += total; persist();
   const unlocked = !wasComplete && planetComplete(M.planet) ? PLANETS.filter(p => p.unlock && p.unlock.planet === M.planet.id) : [];
-  const result = { stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
+  const result = { ending: m.id === 'm6' && !prev.done, stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
   showMsg('MISSÃO CUMPRIDA', '', 0, '#4ef08a');
   const afterRadio = !save.seen[m.id + ':after'];
   setTimeout(() => {
@@ -355,7 +365,9 @@ function finishMission() {
 }
 
 // ---------- Resultado ----------
+let lastResult = null;
 function showResult(r) {
+  lastResult = r;
   setMode('result'); show('scrResult'); setMusic('map');
   $('resTitle').textContent = M.mission.title;
   const crit = ['Pousou', 'Pouso suave', `Tempo ≤ ${fmtTime(r.par)}`];
@@ -379,7 +391,13 @@ function showResult(r) {
   if (r.unlocked.length) mapPlanet = r.unlocked[0].id;
 }
 $('resAgain').addEventListener('click', () => { sfx.click(); startMission(M.planet, M.mission, false); });
-$('resNext').addEventListener('click', () => { sfx.click(); goMap(); });
+$('resNext').addEventListener('click', () => { sfx.click(); if (lastResult && lastResult.ending) goEnd(); else goMap(); });
+function goEnd() {
+  setMode('end'); show('scrEnd'); setMusic('title');
+  const max = PLANETS.reduce((a, p) => a + p.missions.length * 3, 0);
+  $('endStars').textContent = `★ ${totalStars()} de ${max}`;
+}
+$('endBack').addEventListener('click', () => { sfx.click(); goMap(); });
 
 // =====================================================================
 // Laboratório
@@ -527,7 +545,7 @@ $('btnReset').addEventListener('click', e => {
 // =====================================================================
 // HUD
 // =====================================================================
-const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab') };
+const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab'), wind: $('hWind'), windRow: $('hWindRow') };
 function updateHUD() {
   const ppm = CONFIG.pxPerMeter;
   const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = ship.a * 180 / Math.PI;
@@ -545,6 +563,10 @@ function updateHUD() {
       hud.fuel.style.width = (f * 100).toFixed(1) + '%'; hud.fuel.className = f < 0.2 ? 'low' : '';
       hud.fuelTxt.textContent = '';
     } else { hud.fuel.style.width = '100%'; hud.fuel.className = ''; hud.fuelTxt.textContent = '∞'; }
+    const wind = M.mission.wind ? computeParams().windX : null;
+    hud.windRow.style.display = wind == null ? 'none' : 'flex';
+    if (wind != null) { hud.wind.textContent = (wind > 0.2 ? '→ ' : wind < -0.2 ? '← ' : '  ') + Math.abs(wind).toFixed(1) + ' m/s';
+      hud.wind.className = Math.abs(wind) > 5 ? 'gust' : ''; }
     hud.hull.textContent = M.hullMax ? 'Casco ' + '●'.repeat(M.hull) + '○'.repeat(M.hullMax - M.hull) : '';
   } else {
     hud.lab.textContent = `Esquema ${scheme === 'A' ? 'A · Rotação' : 'B · Direcional'} · combustível usado ${fuelUsed.toFixed(1)}`;
