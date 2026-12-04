@@ -512,6 +512,17 @@ function chatter(line) {
   chatterTimer = 2.2 + text.length * 0.05;
 }
 let chatterTimer = 0;
+// A fala em voo nunca fica na frente da nave: se a nave estiver atrás da caixa, ela troca de lado (cima/baixo).
+function dodgeChatter() {
+  const el = $('chatter'); if (!el.classList.contains('on')) return;
+  const sc = effScale(), sx = (ship.x - cam.x) * sc / dpr + innerWidth / 2, sy = (ship.y - cam.y) * sc / dpr + innerHeight / 2;
+  const dist = () => { const r = el.getBoundingClientRect(), m = 28;
+    if (sx < r.left - m || sx > r.right + m) return 1e9;
+    return sy < r.top ? r.top - sy : sy > r.bottom ? sy - r.bottom : -1; };
+  const d0 = dist(); if (d0 > 28) return;
+  el.classList.toggle('alt');
+  if (dist() < d0) el.classList.toggle('alt');      // o outro lado é pior: volta
+}
 function startClimax() {
   M.climax = { t: 0, next: 0, near: false, bolt: 1.5 };
   setMusic('climax'); fx.flash = 0.8; sfx.thunder(0.2); shake = Math.max(shake, 0.35);
@@ -817,6 +828,7 @@ function frame(now) {
     render(alpha, { aim: nb && o ? { x: nb.x, y: nb.y } : null, target: o ? o.pad : null, targetLabel: o ? (o.kind === 'pickup' ? 'PASSAGEIRO' : 'DESTINO') : '',
       boarding: M && M.boarding != null ? M.boarding / CONFIG.boardTime : null, passenger: M && M.passenger });
     updateHUD();
+    dodgeChatter();
     updateEngineAudio(!paused);
   } else {
     acc = 0;
