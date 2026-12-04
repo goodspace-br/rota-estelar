@@ -18,6 +18,21 @@
 // par:     tempo-meta em segundos (3ª estrela). fuel: segundos de propulsor (PILOTO).
 // base / starBonus: créditos.
 // radio:   before/after = listas de [QUEM, 'fala'].
+// talk:    falas curtas em voo: [gatilho, QUEM, 'fala']. Gatilhos: segundos (número),
+//          'cp1','cp2'... (passou a boia), 'board' (passageiro a bordo), 'near' (a 45 m
+//          do destino), 'pulse' (primeiro pulso de gravidade), 'geyser' (gêiser perto),
+//          'x:700' (passou da posição x).
+// height:  altura do mundo em px (padrão 1000).
+// travel:  viagem entre planetas (veja M7): gravidade e ar de cada planeta somem com a
+//          altitude e no meio do caminho só resta o espaço.
+// checkpoints: boias [x, y]. Passou da boia = tanque cheio; se bater, recomeça nela.
+// ceiling: linha do teto de caverna [x, y]; ceilingTop: linha do topo da montanha (rocha entre as duas).
+// geysers: [x, período s, atraso s]. Borbulham (aviso) e depois jogam a nave para cima.
+// pulse:   pulsos de gravidade { period, warn, dur, mul } (mul = fração da gravidade).
+// dark:    escuridão { max } (0..1), ou { max, from, to } para escurecer ao longo de x.
+// crystals: cristais luminosos [x, tamanho] (só enfeite, mas iluminam no escuro).
+// wreck:   nave caída { x, y, a } (enfeite).
+// chapterEnd: tela de fim de capítulo na primeira vez que a missão é completada.
 // =====================================================================
 
 const SPEAKERS = {
@@ -211,6 +226,8 @@ const PLANETS = [
           near: ['ONDINA', 'Estação à vista. Luzes de pouso acesas pra você.'],   // a menos de 45 m do destino
         },
         ending: 'sinal',          // cena final: feixe da antena
+        chapterEnd: { kicker: 'FIM DO CAPÍTULO 1', title: 'Continua...',
+          text: 'Coordenadas de um lugar que não existe nos mapas. O rádio está ligado, Neo.' },
 
         radio: {
           before: [
@@ -226,7 +243,153 @@ const PLANETS = [
       },
     ],
   },
+  {
+    id: 'eco',
+    name: 'ECO',
+    blurb: 'O planeta do sinal. Escuro, estranho, vivo.',
+    gravityMul: 0.8,
+    drag: 0.12,
+    unlock: { planet: 'vendaval', text: 'Complete Vendaval' },
+    theme: {
+      planet: ['#c8a0ff', '#3a1f6a'],
+      skyTop: '#07040f', skyBottom: '#24123a', star: '#efe0ff',
+      groundTop: '#4a3570', groundBottom: '#140b22', edge: '#c09aff',
+      rock: '#2b1f44', rockEdge: '#9478d8',
+    },
+    missions: [
+      {
+        id: 'm7', title: 'A travessia', type: 'entrega',
+        hint: 'Suba até o espaço, siga as boias e freie antes de Eco',
+        base: 200, starBonus: 50, par: 95, fuel: 60,
+        width: 6400, height: 2600,
+        terrain: [[0, 2300], [150, 2340], [420, 2350], [650, 2320], [900, 2240], [1100, 2190], [1300, 2250], [1440, 2300],
+                  [1560, 3100], [4880, 3100], [5000, 2280], [5150, 2230], [5350, 2300], [5520, 2330], [5760, 2330],
+                  [5950, 2300], [6150, 2260], [6400, 2240]],
+        rough: 14,
+        pads: [
+          { id: 'hangar', x: 300, w: 100, y: 2350, label: 'VENDAVAL' },
+          { id: 'clareira', x: 5640, w: 120, y: 2330, label: 'CLAREIRA' },
+        ],
+        // cinturão de asteroides
+        rocks: [[2350, 1150, 46, 1], [2500, 1420, 38, 2], [2620, 1010, 55, 3], [2800, 1280, 42, 4], [2950, 1520, 50, 5],
+                [3050, 1080, 36, 6], [3250, 1450, 58, 7], [3420, 1200, 40, 8], [3550, 980, 48, 9], [3600, 1600, 44, 10],
+                [3780, 1330, 52, 11], [3950, 1100, 38, 12], [4100, 1480, 46, 13], [5200, 1900, 40, 14]],
+        start: { pad: 'hangar' },
+        dest: 'clareira',
+        wind: { speed: 2.5 },
+        travel: { from: 'vendaval', to: 'eco', leave: [1500, 2100], arrive: [4400, 5000], air: [1300, 2000], space: 0.03 },
+        checkpoints: [[1750, 1250], [3150, 1270], [4650, 1300]],
+        backdrop: [['vendaval', 300, 1300, 170, 0.22], ['eco', 5900, 900, 190, 0.1]],   // [planeta, x, y, raio, paralaxe]
+        crystals: [[5300, 7], [5900, 9], [6050, 6]],
+        radio: {
+          before: [
+            ['LUMA', 'As coordenadas apontam pra Eco, o planeta vizinho. Ninguém pousa lá há quarenta anos.'],
+            ['ONDINA', 'Suba até sair do ar de Vendaval. Lá em cima não tem vento nem freio: tudo que você acelerar, vai ter que frear.'],
+            ['ONDINA', 'Deixei boias no caminho. Se der errado, você recomeça na última.'],
+          ],
+          after: [
+            ['NEO', 'Pousado em Eco. O chão... está vibrando.'],
+            ['LUMA', 'Não é o chão, Neo. É o sinal. Ele vem de dentro do planeta.'],
+          ],
+        },
+        talk: [
+          ['cp1', 'ONDINA', 'Fora da atmosfera. Daqui pra frente é inércia pura.'],
+          ['cp2', 'NEO', 'Cinturão de pedras. Devagar e sempre.'],
+          ['cp3', 'LUMA', 'A gravidade de Eco está te puxando. Freie antes de descer!'],
+          ['near', 'ONDINA', 'Clareira marcada. Primeiro pouso em Eco em quarenta anos. Sem pressão.'],
+        ],
+      },
+      {
+        id: 'm8', title: 'A caverna que canta', type: 'entrega',
+        hint: 'Gêiseres borbulham antes de soprar: passe entre as erupções',
+        base: 220, starBonus: 55, par: 50, fuel: 50,
+        width: 2400,
+        terrain: [[0, 700], [380, 710], [600, 720], [760, 760], [900, 820], [1050, 860], [1200, 890], [1350, 900],
+                  [1500, 890], [1650, 905], [1780, 930], [1980, 930], [2150, 900], [2400, 880]],
+        rough: 10,
+        ceiling: [[620, -200], [622, 570], [800, 610], [950, 690], [1080, 700], [1200, 620], [1350, 560], [1520, 590],
+                  [1650, 680], [1780, 700], [2000, 690], [2200, 650], [2400, 640]],
+        ceilingTop: [[620, 330], [760, 250], [900, 300], [1050, 190], [1200, 250], [1350, 170], [1500, 230],
+                     [1650, 300], [1800, 240], [2000, 290], [2200, 270], [2400, 250]],
+        pads: [
+          { id: 'clareira', x: 220, w: 110, y: 700, label: 'CLAREIRA' },
+          { id: 'camara', x: 1880, w: 100, y: 930, label: 'CÂMARA' },
+        ],
+        geysers: [[1250, 5.5, 0], [1440, 5.5, 2.2], [1620, 5.5, 3.8]],
+        crystals: [[880, 5], [1060, 6], [1320, 8], [1540, 6], [1730, 5], [2050, 9], [2250, 6]],
+        dark: { max: 0.82, from: 560, to: 860 },
+        start: { pad: 'clareira' },
+        dest: 'camara',
+        radio: {
+          before: [
+            ['LUMA', 'O sinal sai de uma caverna perto da clareira. Preciso de um sensor lá dentro.'],
+            ['LUMA', 'Lá embaixo é escuro. Seu farol aponta pra onde a nave aponta.'],
+          ],
+          after: [
+            ['LUMA', 'Sensor ligado. A caverna inteira vibra na frequência do sinal.'],
+            ['ONDINA', 'Neo, notícia ruim. O Dante pegou a nave da mina e veio atrás de você.'],
+            ['ONDINA', 'Perdemos contato com ele há uma hora.'],
+          ],
+        },
+        talk: [
+          ['x:700', 'NEO', 'Escuro como a mina do Dante. Só que mais bonito.'],
+          ['geyser', 'NEO', 'Opa! O chão está borbulhando.'],
+          ['geyser', 'LUMA', 'Gêiser! Espere soprar. Depois passe.'],
+          ['near', 'LUMA', 'Câmara à frente. Pouse bem no meio, por favor.'],
+        ],
+      },
+      {
+        id: 'm9', title: 'Noite em Eco', type: 'resgate',
+        hint: 'Quando a gravidade pulsar, a nave fica leve: alivie o motor',
+        base: 250, starBonus: 60, par: 70, fuel: 60,
+        width: 2600,
+        terrain: [[0, 760], [130, 770], [330, 770], [480, 720], [620, 600], [760, 680], [900, 780], [1050, 760],
+                  [1180, 640], [1250, 600], [1360, 600], [1450, 680], [1600, 820], [1800, 860], [1950, 760],
+                  [2100, 560], [2250, 620], [2400, 700], [2600, 680]],
+        rough: 12,
+        pads: [
+          { id: 'clareira', x: 230, w: 110, y: 770, label: 'CLAREIRA' },
+          { id: 'dante', x: 1305, w: 90, y: 600, label: 'DANTE' },
+        ],
+        pillars: [[960, 1000, 470], [1700, 1745, 520]],
+        rocks: [[640, 380, 40, 51], [1500, 330, 44, 52]],
+        crystals: [[520, 6], [800, 7], [1080, 5], [1480, 8], [1650, 6], [1880, 9], [2000, 6]],
+        wreck: { x: 1385, y: 588, a: 0.9 },
+        pulse: { period: 8, warn: 1.4, dur: 2.2, mul: 0.2 },
+        dark: { max: 0.9 },
+        start: { pad: 'clareira' },
+        pickup: 'dante', passenger: 'Dante',
+        dest: 'clareira',
+        radio: {
+          before: [
+            ['ONDINA', 'O último sinal do Dante veio do outro lado das colinas. E já anoiteceu.'],
+            ['LUMA', 'Cuidado: a gravidade aqui pulsa no ritmo do sinal. Os cristais brilham antes.'],
+          ],
+          after: [
+            ['DANTE', 'Lá no fundo do vale tem uma estrutura. Lisa, enorme. Não fomos nós que construímos.'],
+            ['LUMA', 'E o sinal mudou. Agora ele aponta pra fora do sistema.'],
+            ['NEO', 'Então a rota continua.'],
+          ],
+        },
+        talk: [
+          ['pulse', 'NEO', 'A nave ficou leve! O que foi isso?'],
+          ['pulse', 'LUMA', 'Pulso de gravidade. Alivie o motor e espere passar.'],
+          ['board', 'DANTE', 'Neo! Eu sabia que você vinha. Achei uma coisa que você precisa ver.'],
+          ['near', 'ONDINA', 'Clareira à vista. Traz esse teimoso pra casa.'],
+        ],
+        chapterEnd: { kicker: 'FIM DO CAPÍTULO 2', title: 'Continua...',
+          text: 'Uma estrutura que ninguém construiu. Um sinal que aponta pra longe. A Rota Estelar acaba de ficar maior.' },
+      },
+    ],
+  },
 ];
+
+// Tema do espaço aberto (viagens)
+const SPACE_THEME = {
+  skyTop: '#010103', skyBottom: '#04050c', star: '#ffffff',
+  groundTop: '#3a3a44', groundBottom: '#101014', edge: '#8a8a9a',
+  rock: '#3a3640', rockEdge: '#8c8496',
+};
 
 // Tema do Modo Laboratório
 const LAB_THEME = {

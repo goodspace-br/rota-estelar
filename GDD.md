@@ -134,9 +134,32 @@ Tela final da fatia: "Continua..." + total de estrelas.
 - Indicador de vento na tela (seta + força).
 - Teste no celular: botões grandes, textos legíveis, caixa de rádio sem cobrir a nave.
 
+## Capítulo 2 — Eco, o planeta do sinal ✅ (falas para revisão)
+
+Missões mais longas e variadas. Eco libera ao completar Vendaval.
+
+| # | Missão | Tipo | Novidade | Surpresa do planeta |
+|---|---|---|---|---|
+| M7 | A travessia | VIAGEM | Decolar de Vendaval, subir até o espaço (gravidade e vento somem com a altitude), cruzar o cinturão de asteroides quase sem gravidade e frear antes de pousar em Eco. 3 boias: tanque cheio e recomeço na última boia. | — |
+| M8 | A caverna que canta | ENTREGA | Caverna com teto, escura, iluminada pelo farol da nave e por cristais. | Gêiseres: borbulham 1,3 s e depois sopram a nave para cima por 1,5 s. |
+| M9 | Noite em Eco | RESGATE (Dante) | Pouso noturno só com farol, luzes das plataformas e cristais. | Pulsos de gravidade: a cada 8 s os cristais brilham, e a gravidade cai para 20% por 2,2 s. |
+
+Final do capítulo 2 (primeira conclusão da M9): "FIM DO CAPÍTULO 2 — Continua...".
+
+Roteiro (rascunho, para revisão do autor):
+- **M7 antes:** LUMA "As coordenadas apontam pra Eco, o planeta vizinho. Ninguém pousa lá há quarenta anos." / ONDINA "Suba até sair do ar de Vendaval. Lá em cima não tem vento nem freio: tudo que você acelerar, vai ter que frear." / ONDINA "Deixei boias no caminho. Se der errado, você recomeça na última."
+- **M7 em voo:** boia 1 ONDINA "Fora da atmosfera. Daqui pra frente é inércia pura." · boia 2 NEO "Cinturão de pedras. Devagar e sempre." · boia 3 LUMA "A gravidade de Eco está te puxando. Freie antes de descer!" · perto ONDINA "Clareira marcada. Primeiro pouso em Eco em quarenta anos. Sem pressão."
+- **M7 depois:** NEO "Pousado em Eco. O chão... está vibrando." / LUMA "Não é o chão, Neo. É o sinal. Ele vem de dentro do planeta."
+- **M8 antes:** LUMA "O sinal sai de uma caverna perto da clareira. Preciso de um sensor lá dentro." / LUMA "Lá embaixo é escuro. Seu farol aponta pra onde a nave aponta."
+- **M8 em voo:** NEO "Escuro como a mina do Dante. Só que mais bonito." · NEO "Opa! O chão está borbulhando." · LUMA "Gêiser! Espere soprar. Depois passe." · LUMA "Câmara à frente. Pouse bem no meio, por favor."
+- **M8 depois:** LUMA "Sensor ligado. A caverna inteira vibra na frequência do sinal." / ONDINA "Neo, notícia ruim. O Dante pegou a nave da mina e veio atrás de você." / ONDINA "Perdemos contato com ele há uma hora."
+- **M9 antes:** ONDINA "O último sinal do Dante veio do outro lado das colinas. E já anoiteceu." / LUMA "Cuidado: a gravidade aqui pulsa no ritmo do sinal. Os cristais brilham antes."
+- **M9 em voo:** NEO "A nave ficou leve! O que foi isso?" · LUMA "Pulso de gravidade. Alivie o motor e espere passar." · DANTE "Neo! Eu sabia que você vinha. Achei uma coisa que você precisa ver." · ONDINA "Clareira à vista. Traz esse teimoso pra casa."
+- **M9 depois:** DANTE "Lá no fundo do vale tem uma estrutura. Lisa, enorme. Não fomos nós que construímos." / LUMA "E o sinal mudou. Agora ele aponta pra fora do sistema." / NEO "Então a rota continua."
+
 ## Fora do escopo por enquanto
 
-Não implementar os outros planetas, a carga pendurada no cabo nem upgrades além de motor e amortecedores. Isso vem depois de validarmos a fatia vertical.
+Carga pendurada no cabo, plataformas que se movem e upgrades além de motor e amortecedores.
 
 ## Código
 
@@ -162,3 +185,8 @@ Não implementar os outros planetas, a carga pendurada no cabo nem upgrades alé
 - **Economia (Vendaval):** bases 120/140/170, bônus 35/40/45 por estrela.
 - **Teste automático:** um piloto automático com compensação de vento completa as 6 missões; a M6 fica bem mais estável com Motor nível 1 (sem ele, o robô ainda falha às vezes), o que é a progressão desejada. As metas de tempo ainda precisam de teste humano.
 - **Tela final:** "Continua..." + total de estrelas aparece na primeira conclusão da M6.
+- **Viagem (M7):** cada planeta puxa com sua gravidade só perto dele e abaixo do topo da atmosfera (transição suave entre 200 m e 130 m de altitude); no espaço sobra 3% da gravidade. O céu, o chão e o zoom da câmera acompanham. Cair no vazio ou subir demais = "Perdido no espaço".
+- **Boias:** passar da boia enche o tanque e grava o tempo. Bater recomeça na última boia, com o tempo de quando passou por ela. A pausa tem "Recomeçar do início".
+- **Falas em voo:** gatilhos por boia, tempo, posição, embarque, proximidade do destino, primeiro gêiser e primeiro pulso. Ficam numa fila e não se repetem ao recomeçar.
+- **Teste automático (Eco):** um piloto por pontos de rota completa M7, M8 e M9 em PILOTO e VETERANO (com rota que desvia dos asteroides). Metas: M7 1:35, M8 0:50, M9 1:10, a confirmar com teste humano.
+- **Celular em pé:** objetivo desce para baixo do painel e as falas em voo ficam acima dos botões.

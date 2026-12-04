@@ -48,17 +48,59 @@ function computeParams() {
   if (mode !== 'mission' || !M) return labParams();
   const C = CONFIG, d = diff(), U = UPGRADES, mo = save.upgrades.motor, am = save.upgrades.amortecedores;
   const lim = d.limitMul * (1 + am * U.amortecedores.limitsPerLevel);
+  const env = envAt(ship.x, ship.y);
   return {
-    g: C.gravity * M.planet.gravityMul,
+    g: C.gravity * env.g * (M.mission.pulse ? pulseAt(M.mission.pulse, M.windT).mul : 1),
     thrust: C.thrust * (1 + mo * U.motor.thrustPerLevel),
     lateral: C.lateralThrust * (1 + mo * U.motor.thrustPerLevel),
     mass: 1 + mo * U.motor.massPerLevel + (M.passenger ? C.passengerMass : 0),
     k: C.suspensionK, c: C.suspensionC * (1 + am * U.amortecedores.dampingPerLevel),
     travel: C.legTravel * (1 + am * U.amortecedores.travelPerLevel),
     limVy: C.landMaxVy * lim, limVx: C.landMaxVx * lim, limAng: C.landMaxAngle * lim,
-    drag: M.planet.drag || 0, windX: currentWind(),
+    drag: env.drag, windX: currentWind() * env.wind,
   };
 }
+
+// Ambiente no ponto (x, y): gravidade (× CONFIG.gravity), arrasto do ar e fração do vento.
+// Em viagens, cada planeta só puxa perto dele e abaixo do topo da atmosfera.
+function envAt(x, y) {
+  const m = M.mission, tr = m.travel;
+  if (!tr) return { g: M.planet.gravityMul, drag: M.planet.drag || 0, wind: 1, space: 0 };
+  const A = planetById(tr.from), B = planetById(tr.to);
+  const air = smooth01(tr.air[0], tr.air[1], y);
+  const wA = (1 - smooth01(tr.leave[0], tr.leave[1], x)) * air, wB = smooth01(tr.arrive[0], tr.arrive[1], x) * air;
+  return {
+    g: tr.space + (A.gravityMul - tr.space) * wA + (B.gravityMul - tr.space) * wB,
+    drag: (A.drag || 0) * wA + (B.drag || 0) * wB,
+    wind: wA, space: 1 - Math.max(wA, wB), wA, wB,
+  };
+}
+// Pulso de gravidade: { mul, warn 0..1, low 0..1 }
+function pulseAt(p, t) {
+  const ph = t % p.period, lowStart = p.period - p.dur, warnStart = lowStart - p.warn;
+  const low = ph < lowStart ? 0 : Math.min(smooth01(lowStart, lowStart + 0.3, ph), 1 - smooth01(p.period - 0.3, p.period, ph));
+  const warn = ph >= warnStart && ph < lowStart ? (ph - warnStart) / p.warn : 0;
+  return { mul: 1 - (1 - p.mul) * low, warn, low };
+}
+// Gêiser: estado no tempo t
+const GEYSER = { warn: 1.3, dur: 1.5, height: 320, accel: 15 };
+function geyserAt(g, t) {
+  const ph = (t + g.off) % g.period;
+  if (ph < GEYSER.warn) return ['warn', ph / GEYSER.warn];
+  if (ph < GEYSER.warn + GEYSER.dur) return ['blast', (ph - GEYSER.warn) / GEYSER.dur];
+  return ['idle', 0];
+}
+hooks.extForce = (x, y) => {
+  if (mode !== 'mission' || !M || !world.geysers) return null;
+  let fy = 0;
+  for (const g of world.geysers) {
+    if (g.state !== 'blast') continue;
+    const dx = Math.abs(x - g.x), h = g.floor - y;
+    if (dx > 40 || h < 0 || h > GEYSER.height) continue;
+    fy -= GEYSER.accel * (1 - 0.45 * h / GEYSER.height) * (1 - smooth01(24, 40, dx)) * Math.min(1, g.k * 5);
+  }
+  return fy ? [Math.sin(simTime * 13) * 1.5, fy] : null;
+};
 
 function currentWind() {
   if (!M) return 0;
@@ -81,7 +123,7 @@ function show(screen) {
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === screen);
 }
 function resetFx() {
-  Object.assign(fx, { zoom: 1, storm: 0, flash: 0, bolt: null, wind: 0, beam: 0, rings: [] });
+  Object.assign(fx, { zoom: 1, storm: 0, flash: 0, bolt: null, wind: 0, beam: 0, rings: [], dark: 0, pulse: 0, pulseWarn: 0 });
   document.body.classList.remove('cine'); chatter(null);
 }
 function setMode(m) {
@@ -135,7 +177,7 @@ function renderMap() {
       <span class="mstars"></span>`;
     b.querySelector('.mtitle').textContent = m.title;
     b.querySelector('.mtype').textContent = m.soon ? 'Em breve' : !ok ? 'Complete a anterior' :
-      (m.type === 'resgate' ? 'RESGATE' : 'ENTREGA') + (rec && rec.best ? ` · melhor ${fmtTime(rec.best)}` : ` · meta ${fmtTime(m.par)}`);
+      (m.travel ? 'VIAGEM' : m.type === 'resgate' ? 'RESGATE' : 'ENTREGA') + (rec && rec.best ? ` · melhor ${fmtTime(rec.best)}` : ` · meta ${fmtTime(m.par)}`);
     b.querySelector('.mstars').innerHTML = [0, 1, 2].map(i => `<i class="${i < starsOf(m) ? 'on' : ''}">★</i>`).join('');
     if (ok) b.addEventListener('click', () => { sfx.click(); startMission(p, m, true); });
     else b.disabled = true;
@@ -260,6 +302,7 @@ function startMission(planet, mission, withRadio) {
   M = { planet, mission, passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null,
     objectives: [], obj: 0, fuel: 0, fuelMax: 0, hull: 0, hullMax: 0 };
   buildWorld(mission, planet.theme);
+  setupExtras(planet, mission);
   const padById = id => world.pads.find(p => p.id === id);
   if (mission.type === 'resgate') M.objectives.push({ kind: 'pickup', pad: padById(mission.pickup) });
   M.objectives.push({ kind: 'dest', pad: padById(mission.dest) });
@@ -268,17 +311,42 @@ function startMission(planet, mission, withRadio) {
   if (withRadio && !save.seen[mission.id]) { save.seen[mission.id] = true; persist(); hideMsg(); showRadio(mission.radio.before, intro); }
   else intro();
 }
-function resetAttempt() {
+// Extras do cenário que vivem no jogo (boias, gêiseres, cristais, fundo, tema da viagem)
+function setupExtras(planet, mission) {
+  world.beacons = (mission.checkpoints || []).map(([x, y]) => ({ x, y, passed: false }));
+  world.geysers = (mission.geysers || []).map(([x, period, off]) => ({ x, period, off, floor: groundY(x), height: GEYSER.height, state: 'idle', k: 0 }));
+  world.crystals = (mission.crystals || []).map(([x, s]) => ({ x, s }));
+  world.wreck = mission.wreck || null;
+  // planeta ao fundo: some quando a câmera está nele (só aparece visto do espaço ou do outro planeta)
+  world.backdrop = (mission.backdrop || []).map(([id, x, y, r, f]) => { const p = planetById(id), tr = mission.travel;
+    const vis = !tr ? null : id === tr.from ? cx => smooth01(tr.leave[0] - 200, tr.leave[1], cx) : id === tr.to ? cx => 1 - smooth01(tr.arrive[0], tr.arrive[1] + 200, cx) : null;
+    return { x, y, r, f: f || 0.1, vis, c1: p.theme.planet[0], c2: p.theme.planet[1] }; });
+  world.themeAt = null;
+  if (mission.travel) {
+    const A = planetById(mission.travel.from).theme, B = planetById(mission.travel.to).theme;
+    world.themeAt = (x, y) => { const e = envAt(x, y), side = x < (mission.travel.leave[1] + mission.travel.arrive[0]) / 2 ? A : B;
+      const ground = mixTheme(SPACE_THEME, side, side === A ? 1 - smooth01(mission.travel.leave[0], mission.travel.leave[1], x) : smooth01(mission.travel.arrive[0], mission.travel.arrive[1], x));
+      const sky = mixTheme(SPACE_THEME, side, side === A ? e.wA : e.wB);
+      return { ...ground, skyTop: sky.skyTop, skyBottom: sky.skyBottom, star: sky.star }; };
+  }
+  M.spawn0 = { ...world.spawn };
+  M.cp = 0; M.cpTime = 0; M.talkDone = new Set(); M.talkQ = [];
+}
+function resetAttempt(fromStart = true) {
   const d = diff();
-  Object.assign(M, { passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null, obj: 0, windT: 0, climax: null, ending: null });
+  if (fromStart || !M.cp) { M.cp = 0; M.cpTime = 0; world.spawn = { ...M.spawn0 }; for (const b of world.beacons) b.passed = false; }
+  else { const b = world.beacons[M.cp - 1]; world.spawn = { x: b.x, y: b.y, pad: null }; }
+  Object.assign(M, { passenger: false, time: M.cp ? M.cpTime : 0, timing: false, finished: false, qs: [], boarding: null, obj: 0, windT: 0, climax: null, ending: null,
+    pulseState: null, talkQ: [] });
   resetFx(); if (mode === 'mission') setMusic('mission');
   M.fuelMax = M.mission.fuel * d.fuelMul; M.fuel = M.fuelMax;
   M.hull = M.hullMax = d.hullHits;
   P = computeParams(); placeShip(); snapCamera();
+  if (M.mission.travel) { fx.zoom = 1 - 0.3 * envAt(ship.x, ship.y).space; snapCamera(); }
   updateObjective();
 }
-function restart() {
-  if (mode === 'mission') { resetAttempt(); showMsg('PRONTO', M.mission.hint || objectiveText(), 0); }
+function restart(fromStart = false) {
+  if (mode === 'mission') { resetAttempt(fromStart); showMsg(M.cp ? `BOIA ${M.cp}` : 'PRONTO', M.cp ? 'Recomeçando da última boia' : (M.mission.hint || objectiveText()), 0); }
   else if (mode === 'lab') { P = labParams(); placeShip(); snapCamera(); fuelUsed = 0; showMsg('PRONTO', 'Acione qualquer comando para começar', 0); }
 }
 const curObj = () => M && M.objectives[M.obj];
@@ -294,6 +362,7 @@ function missionStep(dt) {
   if (M.timing) M.time += dt;
   M.windT += dt;
   fx.wind = computeParams().windX;
+  sceneStep(dt);
   if (M.climax) climaxStep(dt);
   if (M.ending) { endingStep(dt); return; }
   // combustível
@@ -310,16 +379,68 @@ function missionStep(dt) {
       M.boarding = null; M.passenger = true; M.obj++; sfx.board();
       showMsg(`${M.mission.passenger.toUpperCase()} A BORDO`, objectiveText(), 2.2, '#4ef08a');
       updateObjective();
+      talk('board');
       if (M.mission.climax) startClimax();
     }
   }
+}
+
+// ---------- Cenário vivo: boias, falas, gêiseres, pulsos, escuridão, zoom ----------
+function talk(key) {
+  for (const [k, who, text] of M.mission.talk || []) if (k === key && !M.talkDone.has(k + text)) { M.talkDone.add(k + text); M.talkQ.push([who, text]); }
+}
+function sceneStep(dt) {
+  const m = M.mission, flying = shipState === 'flying' || shipState === 'landed';
+  // falas por tempo e posição
+  for (const [k] of m.talk || []) {
+    if (typeof k === 'number' && M.timing && M.time >= k) talk(k);
+    else if (typeof k === 'string' && k.startsWith('x:') && flying && ship.x >= +k.slice(2)) talk(k);
+  }
+  const o = curObj();
+  if (o && o.kind === 'dest' && flying && !M.finished && Math.hypot((o.pad.x1 + o.pad.x2) / 2 - ship.x, o.pad.y - ship.y) / CONFIG.pxPerMeter < 45) talk('near');
+  if (M.talkQ.length && chatterTimer <= 0 && !M.finished) chatter(M.talkQ.shift());
+  // boias
+  const b = world.beacons[M.cp];
+  if (b && flying && shipState !== 'crashed' && ship.x >= b.x) {
+    b.passed = true; M.cp++; M.cpTime = M.time; sfx.checkpoint();
+    if (isFinite(M.fuelMax)) M.fuel = M.fuelMax;
+    toast(`Boia ${M.cp}/${world.beacons.length} · tanque cheio`, 2);
+    talk('cp' + M.cp);
+  }
+  // gêiseres
+  for (const g of world.geysers) {
+    const [st, k] = geyserAt(g, M.windT), near = Math.abs(ship.x - g.x) < 320 && Math.abs(ship.y - g.floor) < 400;
+    if (st !== g.state) {
+      if (st === 'warn' && near) { sfx.bubble(); if (flying) talk('geyser'); }
+      if (st === 'blast' && near) sfx.geyser(clamp(1 - Math.abs(ship.x - g.x) / 600, 0.25, 1));
+    }
+    g.state = st; g.k = k;
+    if (st === 'warn' && Math.random() < 0.25) emit({ t: 'steam', x: g.x + rand(-12, 12), y: g.floor - 2, vx: rand(-8, 8), vy: rand(-30, -10), life: 0.7, max: 0.7, size: rand(1.5, 3) });
+    if (st === 'blast') for (let i = 0; i < 3; i++) { const l = rand(0.6, 1.2);
+      emit({ t: 'steam', x: g.x + rand(-10, 10), y: g.floor - 4, vx: rand(-25, 25), vy: rand(-330, -200), life: l, max: l, size: rand(4, 8) }); }
+  }
+  // pulsos de gravidade
+  if (m.pulse) {
+    const p = pulseAt(m.pulse, M.windT);
+    fx.pulse = p.low; fx.pulseWarn = p.warn;
+    const st = p.low > 0.05 ? 'low' : p.warn > 0 ? 'warn' : 'idle';
+    if (st !== M.pulseState) {
+      if (st === 'warn') sfx.pulse(m.pulse.warn);
+      if (st === 'low' && flying) talk('pulse');
+      M.pulseState = st;
+    }
+  }
+  // escuridão
+  if (m.dark) fx.dark = m.dark.from != null ? m.dark.max * smooth01(m.dark.from, m.dark.to, ship.x) : m.dark.max;
+  // viagem: a câmera abre no espaço
+  if (m.travel && !M.ending) fx.zoom += (1 - 0.3 * envAt(ship.x, ship.y).space - fx.zoom) * (1 - Math.exp(-dt * 0.8));
 }
 
 hooks.onStart = () => { if (mode === 'mission') M.timing = true; hideMsg(); };
 hooks.onCrash = reason => {
   if (M) M.timing = false;
   shake = 1; sfx.explosion();
-  showMsg('EXPLODIU', reason + ' — R, espaço ou toque para tentar de novo', 0, '#ff5a5a');
+  showMsg('EXPLODIU', reason + (M && M.cp ? ' — R, espaço ou toque: volta à última boia' : ' — R, espaço ou toque para tentar de novo'), 0, '#ff5a5a');
 };
 hooks.absorbHit = speed => {
   if (mode !== 'mission') return false;
@@ -367,7 +488,7 @@ function finishMission() {
   save.missions[m.id] = { done: true, stars: Math.max(prev.stars, stars), best: prev.best ? Math.min(prev.best, M.time) : M.time };
   save.credits += total; persist();
   const unlocked = !wasComplete && planetComplete(M.planet) ? PLANETS.filter(p => p.unlock && p.unlock.planet === M.planet.id) : [];
-  const result = { ending: m.id === 'm6' && !prev.done, stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
+  const result = { ending: m.chapterEnd && !prev.done ? m.chapterEnd : null, stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
   const afterRadio = !save.seen[m.id + ':after'];
   const toResult = () => {
     if (mode !== 'mission') return;
@@ -469,9 +590,10 @@ function showResult(r) {
   if (r.unlocked.length) mapPlanet = r.unlocked[0].id;
 }
 $('resAgain').addEventListener('click', () => { sfx.click(); startMission(M.planet, M.mission, false); });
-$('resNext').addEventListener('click', () => { sfx.click(); if (lastResult && lastResult.ending) goEnd(); else goMap(); });
-function goEnd() {
+$('resNext').addEventListener('click', () => { sfx.click(); if (lastResult && lastResult.ending) goEnd(lastResult.ending); else goMap(); });
+function goEnd(ce) {
   setMode('end'); show('scrEnd'); setMusic('title');
+  $('endKicker').textContent = ce.kicker; $('endTitle').textContent = ce.title; $('endTxt').textContent = ce.text;
   const max = PLANETS.reduce((a, p) => a + p.missions.length * 3, 0);
   $('endStars').textContent = `★ ${totalStars()} de ${max}`;
 }
@@ -493,10 +615,13 @@ function startLab() {
 function pause(on) {
   if (mode !== 'mission' || (M && M.finished)) return;
   paused = on; on ? openModal('modalPause') : closeModal('modalPause');
+  $('pRestart').textContent = M && M.cp ? 'Voltar à última boia' : 'Recomeçar';
+  $('pFromStart').style.display = M && M.cp ? '' : 'none';
 }
 $('btnPause').addEventListener('click', e => { e.currentTarget.blur(); pause(true); });
 $('pContinue').addEventListener('click', () => pause(false));
 $('pRestart').addEventListener('click', () => { pause(false); restart(); });
+$('pFromStart').addEventListener('click', () => { pause(false); restart(true); });
 $('pOptions').addEventListener('click', openOptions);
 $('pMap').addEventListener('click', () => { pause(false); goMap(); });
 
@@ -625,7 +750,7 @@ $('btnReset').addEventListener('click', e => {
 // =====================================================================
 // HUD
 // =====================================================================
-const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab'), wind: $('hWind'), windRow: $('hWindRow') };
+const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab'), wind: $('hWind'), windRow: $('hWindRow'), grav: $('hGrav'), gravRow: $('hGravRow') };
 function updateHUD() {
   const ppm = CONFIG.pxPerMeter;
   const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = ship.a * 180 / Math.PI;
@@ -644,10 +769,13 @@ function updateHUD() {
       hud.fuel.style.width = (f * 100).toFixed(1) + '%'; hud.fuel.className = f < 0.2 ? 'low' : '';
       hud.fuelTxt.textContent = '';
     } else { hud.fuel.style.width = '100%'; hud.fuel.className = ''; hud.fuelTxt.textContent = '∞'; }
-    const wind = M.mission.wind ? computeParams().windX : null;
+    const wind = M.mission.wind ? P.windX : null;
     hud.windRow.style.display = wind == null ? 'none' : 'flex';
     if (wind != null) { hud.wind.textContent = (wind > 0.2 ? '→ ' : wind < -0.2 ? '← ' : '  ') + Math.abs(wind).toFixed(1) + ' m/s';
       hud.wind.className = Math.abs(wind) > 5 ? 'gust' : ''; }
+    const showG = !!(M.mission.travel || M.mission.pulse);
+    hud.gravRow.style.display = showG ? 'flex' : 'none';
+    if (showG) { hud.grav.textContent = P.g.toFixed(1) + ' m/s²'; hud.grav.className = P.g < CONFIG.gravity * M.planet.gravityMul * 0.6 ? 'gust' : ''; }
     hud.hull.textContent = M.hullMax ? 'Casco ' + '●'.repeat(M.hull) + '○'.repeat(M.hullMax - M.hull) : '';
   } else {
     hud.lab.textContent = `Esquema ${scheme === 'A' ? 'A · Rotação' : 'B · Direcional'} · combustível usado ${fuelUsed.toFixed(1)}`;
@@ -685,7 +813,8 @@ function frame(now) {
     if (ec) updateCamera(ft, ec[0], ec[1]);
     else updateCamera(ft, lerp(ship.px, ship.x, alpha), lerp(ship.py, ship.y, alpha));
     const o = mode === 'mission' && !M.finished ? curObj() : null;
-    render(alpha, { target: o ? o.pad : null, targetLabel: o ? (o.kind === 'pickup' ? 'PASSAGEIRO' : 'DESTINO') : '',
+    const nb = mode === 'mission' && world.beacons ? world.beacons.find(b => !b.passed) : null;
+    render(alpha, { aim: nb && o ? { x: nb.x, y: nb.y } : null, target: o ? o.pad : null, targetLabel: o ? (o.kind === 'pickup' ? 'PASSAGEIRO' : 'DESTINO') : '',
       boarding: M && M.boarding != null ? M.boarding / CONFIG.boardTime : null, passenger: M && M.passenger });
     updateHUD();
     updateEngineAudio(!paused);

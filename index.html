@@ -44,7 +44,7 @@
   #hFuelBar.low { background: #ff5a5a; }
   #hFuelTxt { position: absolute; right: 4px; top: -5px; font-size: 13px; color: #fff; }
   #hHull { color: #ff9a8a; }
-  #hWind { color: #9fe0ff; } #hWind.gust { color: #ffb36b; }
+  #hWind { color: #9fe0ff; } #hWind.gust, #hGrav.gust { color: #ffb36b; } #hGrav { color: #d8b8ff; }
   #hHull:empty, #hLab:empty { display: none !important; }
 
   #obj { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
@@ -185,6 +185,7 @@
   #radioText { font-size: 17px; line-height: 1.4; min-height: 2.8em; margin-top: 4px; }
   .rfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 12px; color: var(--dim); }
   #radioSkip { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+  @media (max-width: 640px) and (min-height: 461px) { #obj { top: calc(200px + env(safe-area-inset-top)); max-width: 86vw; } #chatter { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); width: 88vw; max-width: 88vw; flex-direction: column; gap: 2px; } }
   @media (max-height: 460px) { #radioText { font-size: 15px; min-height: 2.6em; } .planet { width: 120px; padding: 8px; } .planet .orb { width: 60px; height: 60px; } }
 </style>
 </head>
@@ -199,6 +200,7 @@
   <div class="row mis-only"><span class="k">Tempo</span><b id="hTime"></b></div>
   <div class="row mis-only" style="align-items:center"><span class="k">Combustível</span><div class="fuel"><div id="hFuelBar"></div><span id="hFuelTxt"></span></div></div>
   <div class="row" id="hWindRow" style="display:none"><span class="k">Vento</span><b id="hWind"></b></div>
+  <div class="row" id="hGravRow" style="display:none"><span class="k">Gravidade</span><b id="hGrav"></b></div>
   <div id="hHull" class="mis-only"></div>
   <div id="hLab" class="k lab-only"></div>
 </div>
@@ -272,9 +274,9 @@
 
 <!-- Final da fatia -->
 <section class="screen" id="scrEnd">
-  <div class="kicker">FIM DO CAPÍTULO 1</div>
-  <h1>Continua...</h1>
-  <p class="endtxt">Coordenadas de um lugar que não existe nos mapas. O rádio está ligado, Neo.</p>
+  <div class="kicker" id="endKicker">FIM DO CAPÍTULO 1</div>
+  <h1 id="endTitle">Continua...</h1>
+  <p class="endtxt" id="endTxt"></p>
   <div class="chip cr" id="endStars" style="font-size:22px"></div>
   <button class="btn primary" id="endBack">Voltar ao mapa</button>
 </section>
@@ -297,6 +299,7 @@
   <h2>Pausa</h2>
   <button class="btn primary" id="pContinue">Continuar</button>
   <button class="btn" id="pRestart">Recomeçar</button>
+  <button class="btn" id="pFromStart" style="display:none">Recomeçar do início</button>
   <button class="btn" id="pOptions">Opções</button>
   <button class="btn" id="pMap">Sair para o mapa</button>
 </div></div>

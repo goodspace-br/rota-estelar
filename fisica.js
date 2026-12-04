@@ -37,10 +37,11 @@ function interpCtrl(ctrl, x) {
   return ctrl[ctrl.length - 1][1];
 }
 
-// def: { width, terrain, rough, pads, rocks, pillars, start, seed }
+// def: { width, height, terrain, rough, pads, rocks, pillars, masts, ceiling, start, seed }
 function buildWorld(def, theme) {
-  const W = def.width, H = 1000, bottom = H + 400;
+  const W = def.width, H = def.height || 1000, bottom = H + 400;
   world.width = W; world.height = H; world.theme = theme;
+  Object.assign(world, { beacons: [], geysers: [], crystals: [], wreck: null, backdrop: [], themeAt: null });
   const rnd = mulberry32(def.seed || 7), rough = def.rough ?? 12;
 
   const pads = (def.pads || []).map(p => ({ id: p.id, x1: p.x - p.w / 2, x2: p.x + p.w / 2, y: p.y, label: p.label || '', tower: false }));
@@ -80,6 +81,19 @@ function buildWorld(def, theme) {
   for (const [x1, x2, top] of def.pillars || []) world.obstacles.push({ poly: rect(x1, x2, top), kind: 'pillar' });
   for (const [cx, cy, r, s] of def.rocks || []) world.obstacles.push({ poly: rock(cx, cy, r, s), kind: 'rock' });
   for (const [x, top] of def.masts || []) world.obstacles.push({ poly: rect(x - 5, x + 5, top), kind: 'mast', x, top });
+  // teto de caverna: linha [x, y] → bloco sólido daquela linha para cima
+  if (def.ceiling) {
+    const c = def.ceiling, pts = [];
+    for (let i = 0; i < c.length - 1; i++) {
+      const [x1, y1] = c[i], [x2, y2] = c[i + 1], n = Math.max(1, Math.round((x2 - x1) / 30));
+      for (let k = 0; k < n; k++) { const x = lerp(x1, x2, k / n), edge = i === 0 && k === 0;
+        pts.push([x, lerp(y1, y2, k / n) + (edge ? 0 : (rnd() - 0.5) * 2 * rough * 0.8)]); }
+    }
+    pts.push(c[c.length - 1]);
+    // topo da montanha (ceilingTop) ou bloco até o alto
+    const top = def.ceilingTop ? def.ceilingTop.map(([x, y]) => [x, y + (rnd() - 0.5) * rough]).reverse() : [[c[c.length - 1][0], -800], [c[0][0], -800]];
+    world.obstacles.push({ poly: [...pts, ...top], kind: 'ceiling', line: pts, top: def.ceilingTop ? top.slice().reverse() : null });
+  }
   world.pads = pads;
 
   const st = def.start || { x: 200, y: 300 };
@@ -160,6 +174,7 @@ function labParams() {
 const hooks = {
   onStart() {}, onCrash(reason) {}, onLand(pad, q, stats, quiet) {}, onTakeoff(pad) {},
   absorbHit(speed) { return false; },
+  extForce(x, y) { return null; },
 };
 
 function toWorld(lx, ly, s = ship) {
@@ -206,6 +221,9 @@ function physStep(dt, i) {
   if (ship.latL || ship.latR) ax += (ship.latL ? 1 : -1) * P.lateral / m * ppm;
   // arrasto e vento (atmosfera)
   if (P.drag > 0) { ax += -P.drag * (ship.vx - P.windX * ppm); ay += -P.drag * ship.vy; }
+  // forças do cenário (gêiseres etc.), em m/s²
+  const ext = hooks.extForce(ship.x, ship.y);
+  if (ext) { ax += ext[0] * ppm; ay += ext[1] * ppm; }
 
   ship.flame += ((ship.main ? 1 : 0) - ship.flame) * (1 - Math.exp(-dt / 0.06));
   if (ship.main) emitFlame(0, 8, -Math.sin(ship.a), Math.cos(ship.a), 190, 3, 3.2);
@@ -317,6 +335,7 @@ function collide() {
     for (const o of world.obstacles) if (o.kind !== 'slab' && pointInPoly(x, y, o.poly)) return hit('Perna bateu em obstáculo');
     if (groundY(x) < -1e8) { crash('Saiu da área'); return true; }
   }
+  if (ship.y > world.height + 60 || ship.y < -900) { crash('Perdido no espaço'); return true; }
   return false;
 }
 
@@ -361,9 +380,10 @@ function updateParticles(dt) {
     if (p.t === 'debris') { p.vy += g * dt; p.rot += p.vr * dt; }
     else if (p.t === 'spark') { p.vy += g * 0.5 * dt; p.vx *= 0.985; p.vy *= 0.985; }
     else if (p.t === 'smoke') { p.vx *= 0.96; p.vy = p.vy * 0.96 - 8 * dt; p.size += 10 * dt; }
+    else if (p.t === 'steam') { p.vx *= 0.97; p.vy *= 0.985; p.size += 7 * dt; }
     else { p.vx *= 0.97; p.vy *= 0.97; }
     p.x += p.vx * dt; p.y += p.vy * dt;
-    if (p.t !== 'smoke') {
+    if (p.t !== 'smoke' && p.t !== 'steam') {
       const gy = groundY(p.x);
       if (p.y > gy) {
         if (p.t === 'debris' || p.t === 'spark') { p.y = gy; p.vy *= -0.35; p.vx *= 0.6; if (p.vr) p.vr *= 0.5; }
