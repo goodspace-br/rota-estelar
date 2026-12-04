@@ -159,6 +159,13 @@
   #resUnlock { color: #4ef08a; font: 700 16px var(--head); }
   #scrEnd { flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center;
     background: radial-gradient(ellipse at 50% 110%, rgba(143,224,176,.25), transparent 60%), rgba(3,5,12,.5); }
+  #endCredits { height: 190px; width: min(440px, 88vw); overflow: hidden; position: relative;
+    mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+  #endCredits .roll { position: absolute; left: 0; right: 0; top: 100%; display: flex; flex-direction: column; gap: 14px; animation: roll 26s linear forwards; }
+  #endCredits .roll div { display: flex; flex-direction: column; align-items: center; }
+  #endCredits .roll span { color: var(--dim); font-size: 13px; letter-spacing: 1px; text-transform: uppercase; } #endCredits .roll b { font: 700 18px var(--head); }
+  @keyframes roll { to { transform: translateY(calc(-100% - 190px)); } }
+  #hReact.bad { color: #ff5a5a; } #hReact.gust { color: #ffb36b; }
   #scrEnd .kicker { font: 700 14px var(--head); color: #9fe0ff; letter-spacing: 3px; }
   #scrEnd h1 { font-size: clamp(44px, 10vw, 88px); }
   .endtxt { color: #c5cde0; max-width: 460px; font-size: 17px; margin: 0; }
@@ -204,6 +211,7 @@
   <div class="row mis-only" style="align-items:center"><span class="k">Combustível</span><div class="fuel"><div id="hFuelBar"></div><span id="hFuelTxt"></span></div></div>
   <div class="row" id="hWindRow" style="display:none"><span class="k">Vento</span><b id="hWind"></b></div>
   <div class="row" id="hGravRow" style="display:none"><span class="k">Gravidade</span><b id="hGrav"></b></div>
+  <div class="row" id="hReactRow" style="display:none"><span class="k">Reator</span><b id="hReact"></b></div>
   <div id="hHull" class="mis-only"></div>
   <div id="hLab" class="k lab-only"></div>
 </div>
@@ -280,6 +288,7 @@
   <div class="kicker" id="endKicker">FIM DO CAPÍTULO 1</div>
   <h1 id="endTitle">Continua...</h1>
   <p class="endtxt" id="endTxt"></p>
+  <div id="endCredits"></div>
   <div class="chip cr" id="endStars" style="font-size:22px"></div>
   <button class="btn primary" id="endBack">Voltar ao mapa</button>
 </section>

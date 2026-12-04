@@ -83,6 +83,10 @@ const sfx = {
   geyser(v = 1) { if (!actx) return; const t = actx.currentTime; noiseHit(t, 1.5, { from: 4000, to: 600, vol: 0.9 * v, buf: whiteBuf }); noiseHit(t, 1.2, { from: 500, to: 60, vol: 1.2 * v }); },
   pulse(warn = 1.4) { if (!actx) return; const t = actx.currentTime;
     tone(55, t, warn + 2.2, { vol: 0.3, attack: warn, slideTo: 41 }); tone(220, t, warn + 0.4, { vol: 0.05, attack: warn * 0.9, slideTo: 440 }); },
+  crack() { if (!actx) return; const t = actx.currentTime; noiseHit(t, 0.5, { from: 3000, to: 300, vol: 0.5, buf: whiteBuf }); tone(110, t, 0.4, { vol: 0.15, slideTo: 70 }); },
+  thud() { if (!actx) return; noiseHit(actx.currentTime, 0.6, { from: 500, to: 50, vol: 1.3 }); },
+  boom() { if (!actx) return; const t = actx.currentTime; noiseHit(t, 3.5, { from: 1800, to: 30, vol: 2.6 }); tone(55, t, 3, { vol: 0.6, slideTo: 25 }); noiseHit(t + 0.1, 0.4, { from: 5000, to: 800, vol: 0.6, buf: whiteBuf }); },
+  alarm(short) { if (!actx) return; const t = actx.currentTime; (short ? [988] : [988, 740, 988, 740]).forEach((f, i) => tone(f, t + i * 0.22, 0.18, { type: 'square', vol: 0.07 })); },
   buy() { if (!actx) return; const t = actx.currentTime; [392, 523, 659, 784].forEach((f, i) => tone(f, t + i * 0.06, 0.25, { type: 'square', vol: 0.06 })); },
 };
 

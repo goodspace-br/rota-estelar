@@ -103,6 +103,8 @@ function render(alpha, opts = {}) {
   for (const o of world.obstacles) {
     if (o.kind === 'slab') continue;
     if (o.kind === 'mast') { drawMast(o); continue; }
+    if (o.kind === 'hull') { drawHull(o); continue; }
+    if (o.kind === 'tower' && o.style === 'monolith') { drawMonolith(o); continue; }
     if (o.kind === 'ceiling') {
       ctx.beginPath(); o.poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
       const cg = ctx.createLinearGradient(0, -200, 0, 800); cg.addColorStop(0, th.groundBottom); cg.addColorStop(1, th.groundTop);
@@ -136,10 +138,16 @@ function render(alpha, opts = {}) {
   drawGeysers(now);
   drawWreck(now);
   drawBeacons(now);
+  for (const r of world.falling || []) {
+    ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.rot); ctx.beginPath();
+    for (let k = 0; k < 7; k++) { const a = k / 7 * TAU, q = r.r * (0.75 + 0.25 * Math.sin(r.seed + k * 2.1)); k ? ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q) : ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q); }
+    ctx.closePath(); ctx.fillStyle = th.rock; ctx.fill(); ctx.strokeStyle = th.rockEdge; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+  }
 
   // plataformas
   const blink = (Math.sin(performance.now() / 250) + 1) / 2;
   for (const p of world.pads) {
+    if (p.gone) continue;
     const isTarget = opts.target === p, here = landedPad === p && shipState === 'landed';
     ctx.fillStyle = '#5a6275'; ctx.fillRect(p.x1, p.y, p.x2 - p.x1, 8);
     ctx.fillStyle = here ? '#4ef08a' : isTarget ? '#ffd36b' : '#c9d2e6'; ctx.fillRect(p.x1, p.y - 2, p.x2 - p.x1, 3);
@@ -181,6 +189,14 @@ function render(alpha, opts = {}) {
   }
 
   if (shipState !== 'crashed') drawShip(rx, ry, ra, opts);
+  // seres de luz: embarque/desembarque e tripulação no convés no final
+  if (opts.beings) { const b = opts.beings, edge = b.out ? b.pad.x1 + 8 : b.pad.x2 - 8;
+    for (let i = 0; i < 3; i++) { const k = clamp(b.k * 1.6 - i * 0.3, 0, 1); if (k <= 0 || k >= 1) continue;
+      const x = b.out ? lerp(rx, edge, k) : lerp(edge, rx, k); drawBeing(x, b.pad.y - 1, 15, Math.sin(k * Math.PI)); } }
+  if (fx.crew) { const c = fx.crew;
+    for (let i = 0; i < c.n; i++) { const k = clamp(c.t * 0.6 - i * 0.18, 0, 1), side = i % 2 ? 1 : -1;
+      const x = rx + side * (18 + k * (14 + 15 * ((i / 2) | 0))); if (k > 0) drawBeing(x, c.y - 1, 20 + (i % 3) * 3, Math.min(1, k * 2)); } }
+  if (fx.boom) drawBoom(fx.boom);
 
   // barra de embarque
   if (opts.boarding != null) {
@@ -190,6 +206,7 @@ function render(alpha, opts = {}) {
   }
 
   if (fx.dark > 0.01) drawDarkness(rx, ry, ra, sc, ox, oy);
+  if (fx.holo) drawHolo(fx.holo);
   if (fx.pulse > 0.01 || fx.pulseWarn > 0.01) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const k = Math.max(fx.pulse, fx.pulseWarn * (0.5 + 0.5 * Math.sin(performance.now() / 70)) * 0.6);
@@ -362,4 +379,89 @@ function drawDarkness(rx, ry, ra, sc, ox, oy) {
   for (const q of parts) if (q.t === 'flame' || q.t === 'spark') glow(q.x, q.y, 18, 0.25);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(lightCv, 0, 0);
   ctx.setTransform(sc, 0, 0, sc, ox, oy);
+}
+
+// ---------- Final: cascos, monólito, holograma, explosão, seres de luz ----------
+function drawHull(o) {
+  const t = performance.now() / 1000, gone = o.gone ? clamp(1 - (fx.boom ? fx.boom.t / 0.6 : 1), 0, 1) : 1;
+  if (gone <= 0) return;
+  ctx.globalAlpha = gone;
+  ctx.beginPath(); o.poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+  if (o.style === 'alien') {
+    const ys = o.poly.map(p => p[1]), g = ctx.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys));
+    g.addColorStop(0, '#2a4a52'); g.addColorStop(1, '#0c1a1e'); ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = `rgba(120,230,255,${0.5 + 0.3 * Math.sin(t * 2)})`; ctx.lineWidth = 2; ctx.stroke();
+    // costuras de luz
+    ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(120,230,255,.18)'; ctx.lineWidth = 1;
+    const xs = o.poly.map(p => p[0]); for (let x = Math.min(...xs); x < Math.max(...xs); x += 36) { ctx.beginPath(); ctx.moveTo(x, Math.min(...ys)); ctx.lineTo(x + 30, Math.max(...ys)); ctx.stroke(); }
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#3c4352'; ctx.fill(); ctx.strokeStyle = '#9aa3b8'; ctx.lineWidth = 2; ctx.stroke();
+    const xs = o.poly.map(p => p[0]), ys = o.poly.map(p => p[1]), y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    ctx.fillStyle = '#ffd36b'; for (let x = Math.min(...xs) + 30; x < Math.max(...xs) - 20; x += 26) ctx.fillRect(x, y, 8, 5);
+    ctx.fillStyle = '#ff7a3a'; ctx.fillRect(Math.min(...xs) + 10, Math.max(...ys) - 14, Math.max(...xs) - Math.min(...xs) - 20, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawMonolith(o) {
+  const [x1, top] = o.poly[0], x2 = o.poly[1][0], bot = o.poly[2][1], t = performance.now() / 1000;
+  const g = ctx.createLinearGradient(x1, 0, x2, 0); g.addColorStop(0, '#08060e'); g.addColorStop(0.5, '#1c1630'); g.addColorStop(1, '#06040a');
+  ctx.fillStyle = g; ctx.fillRect(x1, top, x2 - x1, bot - top);
+  const on = fx.holo ? 0.9 : 0.25 + 0.15 * Math.sin(t * 1.5 + fx.pulse * 3) + fx.pulse * 0.5;
+  ctx.strokeStyle = `rgba(150,240,255,${on})`; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let y = top + 30; y < bot; y += 46) { ctx.moveTo(x1 + 12, y); ctx.lineTo((x1 + x2) / 2, y + 14); ctx.lineTo(x2 - 12, y); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(200,180,255,.35)'; ctx.strokeRect(x1, top, x2 - x1, bot - top);
+}
+function drawBeing(x, foot, h, a) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, foot - h * 0.55, 0, x, foot - h * 0.55, h * 1.1);
+  g.addColorStop(0, `rgba(150,235,255,${0.35 * a})`); g.addColorStop(1, 'rgba(150,235,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, foot - h * 0.55, h * 1.1, 0, TAU); ctx.fill();
+  ctx.fillStyle = `rgba(200,250,255,${0.85 * a})`;
+  ctx.beginPath(); ctx.ellipse(x, foot - h * 0.38, h * 0.1, h * 0.38, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x, foot - h * 0.9, h * 0.1, h * 0.13, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawHolo(H) {
+  const t = H.t, x = H.x, y = H.y - 30, W = 250, Ht = 330, a = clamp(t / 1, 0, 1);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  // cone de projeção
+  const g = ctx.createLinearGradient(0, y, 0, y - Ht);
+  g.addColorStop(0, `rgba(120,220,255,${0.35 * a})`); g.addColorStop(1, `rgba(120,220,255,${0.05 * a})`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 10, y); ctx.lineTo(x - W, y - Ht); ctx.lineTo(x + W, y - Ht); ctx.lineTo(x + 10, y); ctx.closePath(); ctx.fill();
+  const cy = y - Ht * 0.55;
+  // cena 1: os seres
+  const s1 = clamp((t - 0.8) / 0.8, 0, 1) * (1 - clamp((t - 4.6) / 1.2, 0, 1));
+  const flick = t > 4.2 && t < 6 ? (Math.sin(t * 60) > 0 ? 1 : 0.3) : 1;
+  for (let i = -2; i <= 2; i++) drawBeing(x + i * 52, cy + 75, 78 - Math.abs(i) * 9, s1 * flick);
+  // cena 2: a arma (núcleo e anéis)
+  if (t > 4.0 && t < 8) {
+    const k = (t - 4.0) / 4, core = Math.sin(clamp(k * 3, 0, Math.PI));
+    ctx.fillStyle = `rgba(255,240,220,${0.8 * core})`; ctx.beginPath(); ctx.arc(x, cy, 8 + 46 * core, 0, TAU); ctx.fill();
+    for (let r = 0; r < 3; r++) { const rr = ((t - 4.2 - r * 0.4) * 130); if (rr <= 0 || rr > 240) continue;
+      ctx.strokeStyle = `rgba(255,200,160,${1 - rr / 240})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, cy, rr, rr * 0.35, 0, 0, TAU); ctx.stroke(); }
+  }
+  // cena 3: a nave que fugiu
+  if (t > 7.2) {
+    const k = clamp((t - 7.2) / 3.4, 0, 1), sx = x - 90 + k * 180, sy = cy + 100 - k * 210, fade = 1 - clamp((t - 10.6) / 0.8, 0, 1);
+    ctx.strokeStyle = `rgba(150,235,255,${0.5 * fade})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 90, cy + 100); ctx.lineTo(sx, sy); ctx.stroke();
+    ctx.fillStyle = `rgba(210,250,255,${fade})`; ctx.beginPath(); ctx.moveTo(sx + 20, sy - 13); ctx.lineTo(sx - 16, sy - 3); ctx.lineTo(sx - 6, sy + 13); ctx.closePath(); ctx.fill();
+  }
+  // linhas de varredura
+  ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = `rgba(0,0,0,${0.18 * a})`;
+  for (let yy = y - Ht; yy < y; yy += 4) ctx.fillRect(x - W, yy, 2 * W, 1.5);
+  ctx.restore();
+}
+function drawBoom(B) {
+  const t = B.t; if (t > 6) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const r = 40 + t * 260, a = Math.max(0, 1 - t / 3);
+  const g = ctx.createRadialGradient(B.x, B.y, 0, B.x, B.y, r);
+  g.addColorStop(0, `rgba(255,250,230,${a})`); g.addColorStop(0.4, `rgba(255,170,90,${a * 0.7})`); g.addColorStop(1, 'rgba(255,120,60,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(B.x, B.y, r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = `rgba(160,240,255,${Math.max(0, 1 - t / 2.5)})`; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(B.x, B.y, t * 420, 0, TAU); ctx.stroke();
+  ctx.restore();
 }

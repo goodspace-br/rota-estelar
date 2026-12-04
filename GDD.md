@@ -157,6 +157,17 @@ Roteiro (rascunho, para revisão do autor):
 - **M9 em voo:** NEO "A nave ficou leve! O que foi isso?" · LUMA "Pulso de gravidade. Alivie o motor e espere passar." · DANTE "Neo! Eu sabia que você vinha. Achei uma coisa que você precisa ver." · ONDINA "Clareira à vista. Traz esse teimoso pra casa."
 - **M9 depois:** DANTE "Lá no fundo do vale tem uma estrutura. Lisa, enorme. Não fomos nós que construímos." / LUMA "E o sinal mudou. Agora ele aponta pra fora do sistema." / NEO "Então a rota continua."
 
+## Final — A estrutura e o último pedido ✅ (falas para revisão)
+
+**História:** a estrutura foi construída por uma civilização antiga, hoje quase extinta. Há 40 anos, um teste de arma avançada deu errado e deixou Eco instável (pulsos de gravidade, gêiseres, interferência); as colônias abandonaram o planeta. A última nave sobrevivente fugiu e ficou à deriva no limite do sistema. A estrutura repete o pedido de socorro dela — é o "sinal". No final, Neo leva suprimentos e resgata a tripulação.
+
+| # | Missão | Tipo | Desafio | Cena |
+|---|---|---|---|---|
+| M10 | A estrutura (Eco) | ENTREGA (Luma a bordo) | Descer um cânion escuro: pedras despencam das paredes (poeira avisa 1,2 s antes), pulsos de gravidade mais fortes. Pouso no topo do monólito. | A estrutura projeta um holograma: os construtores, a arma dando errado, a nave fugindo. A Luma decifra. |
+| M11 | O último pedido (Nave à deriva) | RESGATE em 2 viagens | Quase sem gravidade e sem ar. Doca no topo da nave alienígena; hangar com entrada só pela popa. Depois do 2º embarque, o reator tem 80 s. Bater depois da 1ª viagem recomeça no cargueiro. | A nave alienígena explode atrás do cargueiro; a tripulação de silhuetas de luz aparece no convés. "RESGATE COMPLETO", depois FIM com créditos. |
+
+Falas (rascunho): estão em `missoes.js` (M10: before/talk/holoLines/after; M11: before/talk/after).
+
 ## Fora do escopo por enquanto
 
 Carga pendurada no cabo, plataformas que se movem e upgrades além de motor e amortecedores.
@@ -190,3 +201,6 @@ Carga pendurada no cabo, plataformas que se movem e upgrades além de motor e am
 - **Falas em voo:** gatilhos por boia, tempo, posição, embarque, proximidade do destino, primeiro gêiser e primeiro pulso. Ficam numa fila e não se repetem ao recomeçar.
 - **Teste automático (Eco):** um piloto por pontos de rota completa M7, M8 e M9 em PILOTO e VETERANO (com rota que desvia dos asteroides). Metas: M7 1:35, M8 0:50, M9 1:10, a confirmar com teste humano.
 - **Celular em pé:** objetivo desce para baixo do painel e as falas em voo ficam acima dos botões.
+- **Final:** M10 usa `falls` (pedras só caem com a nave dentro do cânion, abaixo de y 640) e `ending: 'estrutura'`. M11 usa `route` (pickup → drop → pickup → dest), `reactor` (80 s) e `ending: 'resgate'`. Desembarcar salva o ponto: bater depois recomeça pousado no cargueiro, com a viagem anterior já contada.
+- **Teste automático (final):** M10 ≈ 42 s e M11 ≈ 266 s (robô lento e cuidadoso); metas M10 0:50 e M11 3:00. O reator começou com 45 s, mas o robô não conseguia voltar a tempo; ficou em 80 s.
+- **Celular:** as falas em voo trocam de lado (cima/baixo) quando a nave fica atrás delas.

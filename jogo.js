@@ -123,7 +123,7 @@ function show(screen) {
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === screen);
 }
 function resetFx() {
-  Object.assign(fx, { zoom: 1, storm: 0, flash: 0, bolt: null, wind: 0, beam: 0, rings: [], dark: 0, pulse: 0, pulseWarn: 0 });
+  Object.assign(fx, { zoom: 1, storm: 0, flash: 0, bolt: null, wind: 0, beam: 0, rings: [], dark: 0, pulse: 0, pulseWarn: 0, holo: null, boom: null, crew: null });
   document.body.classList.remove('cine'); chatter(null);
 }
 function setMode(m) {
@@ -304,8 +304,9 @@ function startMission(planet, mission, withRadio) {
   buildWorld(mission, planet.theme);
   setupExtras(planet, mission);
   const padById = id => world.pads.find(p => p.id === id);
-  if (mission.type === 'resgate') M.objectives.push({ kind: 'pickup', pad: padById(mission.pickup) });
-  M.objectives.push({ kind: 'dest', pad: padById(mission.dest) });
+  // route: lista de etapas [tipo, plataforma]: 'pickup' (embarca), 'drop' (desembarca e segue), 'dest' (fim)
+  const route = mission.route || [...(mission.type === 'resgate' ? [['pickup', mission.pickup]] : []), ['dest', mission.dest]];
+  for (const [kind, id] of route) M.objectives.push({ kind, pad: padById(id) });
   resetAttempt();
   const intro = () => showMsg(mission.title.toUpperCase(), mission.hint || objectiveText(), 0);
   if (withRadio && !save.seen[mission.id]) { save.seen[mission.id] = true; persist(); hideMsg(); showRadio(mission.radio.before, intro); }
@@ -329,15 +330,25 @@ function setupExtras(planet, mission) {
       const sky = mixTheme(SPACE_THEME, side, side === A ? e.wA : e.wB);
       return { ...ground, skyTop: sky.skyTop, skyBottom: sky.skyBottom, star: sky.star }; };
   }
+  world.falls = (mission.falls || []).map(([x, period, off]) => ({ x, period, off, state: 'idle' }));
+  world.falling = [];
   M.spawn0 = { ...world.spawn };
+  M.ocp = null;
   M.cp = 0; M.cpTime = 0; M.talkDone = new Set(); M.talkQ = [];
 }
 function resetAttempt(fromStart = true) {
   const d = diff();
-  if (fromStart || !M.cp) { M.cp = 0; M.cpTime = 0; world.spawn = { ...M.spawn0 }; for (const b of world.beacons) b.passed = false; }
+  if (fromStart) M.ocp = null;
+  if (fromStart || (!M.cp && !M.ocp)) { M.cp = 0; M.cpTime = 0; world.spawn = { ...M.spawn0 }; for (const b of world.beacons) b.passed = false; }
+  else if (M.ocp) { const p = M.ocp.pad; world.spawn = { x: (p.x1 + p.x2) / 2, y: p.y - 14, pad: p }; }
   else { const b = world.beacons[M.cp - 1]; world.spawn = { x: b.x, y: b.y, pad: null }; }
-  Object.assign(M, { passenger: false, time: M.cp ? M.cpTime : 0, timing: false, finished: false, qs: [], boarding: null, obj: 0, windT: 0, climax: null, ending: null,
+  const oc = M.ocp;
+  Object.assign(M, { passenger: !!M.mission.aboard, time: oc ? oc.time : M.cp ? M.cpTime : 0, timing: false, finished: false, qs: oc ? oc.qs.slice() : [], boarding: null,
+    obj: oc ? oc.obj : 0, boards: oc ? oc.boards : 0, drops: oc ? oc.drops : 0, windT: 0, climax: null, ending: null, reactor: null,
     pulseState: null, talkQ: [] });
+  world.falling = []; for (const f of world.falls || []) f.state = 'idle';
+  for (const o of world.obstacles) o.gone = false;
+  for (const p of world.pads) p.gone = false;
   resetFx(); if (mode === 'mission') setMusic('mission');
   M.fuelMax = M.mission.fuel * d.fuelMul; M.fuel = M.fuelMax;
   M.hull = M.hullMax = d.hullHits;
@@ -345,8 +356,11 @@ function resetAttempt(fromStart = true) {
   if (M.mission.travel) { fx.zoom = 1 - 0.3 * envAt(ship.x, ship.y).space; snapCamera(); }
   updateObjective();
 }
+const savedPoint = () => M && (M.ocp || M.cp);
 function restart(fromStart = false) {
-  if (mode === 'mission') { resetAttempt(fromStart); showMsg(M.cp ? `BOIA ${M.cp}` : 'PRONTO', M.cp ? 'Recomeçando da última boia' : (M.mission.hint || objectiveText()), 0); }
+  if (mode === 'mission') { resetAttempt(fromStart);
+    if (M.ocp) showMsg(M.ocp.pad.label || 'PONTO SALVO', 'Recomeçando daqui · ' + objectiveText(), 0);
+    else showMsg(M.cp ? `BOIA ${M.cp}` : 'PRONTO', M.cp ? 'Recomeçando da última boia' : (M.mission.hint || objectiveText()), 0); }
   else if (mode === 'lab') { P = labParams(); placeShip(); snapCamera(); fuelUsed = 0; showMsg('PRONTO', 'Acione qualquer comando para começar', 0); }
 }
 const curObj = () => M && M.objectives[M.obj];
@@ -354,6 +368,7 @@ function objectiveText() {
   const o = curObj(); if (!o) return '';
   const name = o.pad.label || 'plataforma marcada';
   if (o.kind === 'pickup') return `Busque ${M.mission.passenger}: pouse em ${name}`;
+  if (o.kind === 'drop') return `Leve ${M.mission.passenger} até ${name}`;
   return M.passenger ? `Leve ${M.mission.passenger} até ${name}` : `Entregue em ${name}`;
 }
 function updateObjective() { $('obj').textContent = M && !M.finished ? objectiveText() : ''; }
@@ -376,12 +391,28 @@ function missionStep(dt) {
   if (M.boarding != null && o && shipState === 'landed' && landedPad === o.pad) {
     M.boarding += dt;
     if (M.boarding >= CONFIG.boardTime) {
-      M.boarding = null; M.passenger = true; M.obj++; sfx.board();
-      showMsg(`${M.mission.passenger.toUpperCase()} A BORDO`, objectiveText(), 2.2, '#4ef08a');
+      const m = M.mission, up = m.passengerUp || m.passenger.toUpperCase();
+      M.boarding = null; M.obj++; sfx.board();
+      if (o.kind === 'pickup') {
+        M.passenger = true; M.boards++;
+        showMsg(`${up} A BORDO`, objectiveText(), 2.2, '#4ef08a');
+        talk('board'); talk('board' + M.boards);
+        if (m.reactor && M.boards === m.reactor.after) { M.reactor = m.reactor.time; sfx.alarm(); }
+      } else {
+        M.passenger = false; M.drops++;
+        M.ocp = { pad: o.pad, obj: M.obj, time: M.time, qs: M.qs.slice(), boards: M.boards, drops: M.drops };
+        showMsg(`${up} EM SEGURANÇA`, objectiveText(), 2.2, '#4ef08a');
+        talk('drop' + M.drops);
+      }
       updateObjective();
-      talk('board');
-      if (M.mission.climax) startClimax();
+      if (m.climax) startClimax();
     }
+  }
+  // reator em contagem regressiva
+  if (M.reactor != null && !M.finished && shipState !== 'crashed') {
+    const before = M.reactor; M.reactor -= dt;
+    if (Math.floor(before) !== Math.floor(M.reactor) && M.reactor < 10) sfx.alarm(true);
+    if (M.reactor <= 0) { M.reactor = 0; reactorBlast(); crash('O reator da nave alienígena explodiu'); }
   }
 }
 
@@ -431,16 +462,71 @@ function sceneStep(dt) {
     }
   }
   // escuridão
-  if (m.dark) fx.dark = m.dark.from != null ? m.dark.max * smooth01(m.dark.from, m.dark.to, ship.x) : m.dark.max;
+  if (m.dark) fx.dark = m.dark.from != null ? m.dark.max * smooth01(m.dark.from, m.dark.to, ship.x)
+    : m.dark.fromY != null ? m.dark.max * smooth01(m.dark.fromY, m.dark.toY, ship.y) : m.dark.max;
+  if (typeof m.talk === 'object') for (const [k] of m.talk) if (typeof k === 'string' && k.startsWith('y:') && flying && ship.y >= +k.slice(2)) talk(k);
+  fallStep(dt, flying);
+  // nave alienígena morrendo: faíscas no casco (mais com o reator crítico)
+  if (m.sparks && !M.ending) {
+    const rate = M.reactor != null ? 0.5 : 0.12;
+    for (const h of world.obstacles) if (h.kind === 'hull' && h.style === 'alien' && Math.random() < rate) {
+      const v = h.poly[(Math.random() * h.poly.length) | 0], l = rand(0.3, 0.8), a = rand(0, TAU);
+      emit({ t: 'spark', x: v[0], y: v[1], vx: Math.cos(a) * rand(30, 140), vy: Math.sin(a) * rand(30, 140), life: l, max: l, size: rand(1.5, 3) });
+    }
+  }
   // viagem: a câmera abre no espaço
   if (m.travel && !M.ending) fx.zoom += (1 - 0.3 * envAt(ship.x, ship.y).space - fx.zoom) * (1 - Math.exp(-dt * 0.8));
+}
+
+// ---------- Desabamento: pedras que caem das paredes (com aviso de poeira) ----------
+const FALL = { warn: 1.2 };
+function fallStep(dt, flying) {
+  const m = M.mission; if (!world.falls.length) return;
+  const top = m.fallsTop ?? 300, g = P.g * CONFIG.pxPerMeter;
+  const active = m.fallsFromY == null || ship.y > m.fallsFromY;   // só desaba com a nave dentro do cânion
+  for (const f of world.falls) {
+    const ph = (M.windT + f.off) % f.period, st = ph < FALL.warn ? 'warn' : 'idle', near = active && Math.abs(ship.x - f.x) < 650;
+    if (st !== f.state) {
+      if (st === 'warn' && near) { sfx.crack(); if (flying) talk('rock'); }
+      if (st === 'idle' && near) world.falling.push({ x: f.x + rand(-10, 10), y: top, vy: 40, r: rand(13, 19), seed: (Math.random() * 1e6) | 0, rot: 0 });
+      f.state = st;
+    }
+    if (st === 'warn' && near && Math.random() < 0.5) emit({ t: 'steam', x: f.x + rand(-14, 14), y: top + rand(0, 20), vx: rand(-10, 10), vy: rand(60, 140), life: 0.8, max: 0.8, size: rand(1, 2.5) });
+  }
+  for (let i = world.falling.length - 1; i >= 0; i--) {
+    const r = world.falling[i];
+    r.vy += g * dt; r.y += r.vy * dt; r.rot += dt * 3;
+    let hit = r.y + r.r >= groundY(r.x);
+    for (const o of world.obstacles) if (!hit && o.kind !== 'slab' && pointInPoly(r.x, r.y + r.r, o.poly)) hit = true;
+    const ds = Math.hypot(r.x - ship.x, r.y - ship.y);
+    if (shipState !== 'crashed' && shipState !== 'ready' && !M.finished && ds < r.r + 12) {
+      world.falling.splice(i, 1); shatter(r);
+      if (!hooks.absorbHit(3)) crash('Atingido por uma pedra');
+      continue;
+    }
+    if (hit) { world.falling.splice(i, 1); shatter(r); if (Math.abs(r.x - ship.x) < 500) { sfx.thud(); shake = Math.max(shake, 0.25); } }
+  }
+}
+function shatter(r) {
+  for (let k = 0; k < 10; k++) { const a = rand(Math.PI, TAU), sp = rand(40, 160), l = rand(0.6, 1.4);
+    emit({ t: 'debris', x: r.x, y: r.y + r.r * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: l, max: l, size: rand(2, 5), rot: rand(0, TAU), vr: rand(-10, 10) }); }
+  for (let k = 0; k < 6; k++) { const l = rand(0.6, 1.2); emit({ t: 'smoke', x: r.x + rand(-8, 8), y: r.y + r.r, vx: rand(-40, 40), vy: rand(-30, -5), life: l, max: l, size: rand(5, 9) }); }
+}
+function reactorBlast() {
+  const h = world.obstacles.filter(o => o.kind === 'hull' && o.style === 'alien');
+  const pts = h.flatMap(o => o.poly), cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  fx.boom = { x: cx, y: cy, t: 0 }; fx.flash = 1; shake = 1; sfx.boom();
+  for (const o of h) o.gone = true;
+  const xs = pts.map(p => p[0]); for (const p of world.pads) if (p.float && p.x1 > Math.min(...xs) && p.x2 < Math.max(...xs)) p.gone = true;
+  for (let k = 0; k < 80; k++) { const v = pts[(Math.random() * pts.length) | 0], a = rand(0, TAU), sp = rand(40, 260), l = rand(1.5, 4);
+    emit({ t: 'debris', x: v[0], y: v[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: l, max: l, size: rand(3, 8), rot: rand(0, TAU), vr: rand(-6, 6) }); }
 }
 
 hooks.onStart = () => { if (mode === 'mission') M.timing = true; hideMsg(); };
 hooks.onCrash = reason => {
   if (M) M.timing = false;
   shake = 1; sfx.explosion();
-  showMsg('EXPLODIU', reason + (M && M.cp ? ' — R, espaço ou toque: volta à última boia' : ' — R, espaço ou toque para tentar de novo'), 0, '#ff5a5a');
+  showMsg('EXPLODIU', reason + (M && M.ocp ? ' — R, espaço ou toque: volta ao ponto salvo' : M && M.cp ? ' — R, espaço ou toque: volta à última boia' : ' — R, espaço ou toque para tentar de novo'), 0, '#ff5a5a');
 };
 hooks.absorbHit = speed => {
   if (mode !== 'mission') return false;
@@ -463,7 +549,7 @@ hooks.onLand = (pad, q, st, quiet) => {
   const o = curObj();
   if (o && o.pad === pad) {
     M.qs.push(q); sfx.land(q);
-    if (o.kind === 'pickup') { M.boarding = 0; showMsg(RATING[q], 'Embarcando... fique parado', 2, RATING_C[q]); }
+    if (o.kind === 'pickup' || o.kind === 'drop') { M.boarding = 0; showMsg(RATING[q], o.kind === 'pickup' ? 'Embarcando... fique parado' : 'Desembarcando... fique parado', 2, RATING_C[q]); }
     else finishMission();
   } else if (!quiet) { ratingMsg(); sfx.land(q); }
 };
@@ -543,35 +629,80 @@ function climaxStep(dt) {
     fx.bolt = { pts, life: 0.35 }; fx.flash = 1; sfx.thunder(rand(0.15, 0.8));
   }
 }
+const ENDINGS = {
+  // M6: feixe da antena
+  sinal: {
+    start(e) { e.mast = world.obstacles.find(o => o.kind === 'mast'); e.ring = 0; e.beep = 0;
+      if (e.mast) { fx.beamX = e.mast.x; fx.beamY = e.mast.top - 4; } },
+    step(e, dt) {
+      fx.storm = Math.max(0, fx.storm - dt * 0.8);
+      if (e.t > 0.8) fx.zoom += (0.5 - fx.zoom) * (1 - Math.exp(-dt * 1.1));
+      if (e.t > 1.8 && e.mast) {
+        fx.beam = Math.min(1, fx.beam + dt * 1.2);
+        e.ring -= dt; if (e.ring <= 0) { e.ring = 0.6; fx.rings.push({ r: 8, h: 0 }); }
+        e.beep -= dt; if (e.beep <= 0) { e.beep = 1.3; sfx.signal(); }
+      }
+      for (const r of fx.rings) { r.r += 110 * dt; r.h += 60 * dt; }
+      fx.rings = fx.rings.filter(r => r.r < 260);
+      if (e.t > 3.0 && !e.msg) { e.msg = true; showMsg('SINAL RECEBIDO', 'Não é ruído. É uma mensagem.', 0, '#9fe8ff'); }
+      return e.t > 7.5;
+    },
+    finish(e) { if (e.mast) fx.beam = 1; },
+    camera(e) { return e.mast ? [lerp(ship.x, e.mast.x, 0.5), Math.min(ship.y, e.mast.top) - 60] : null; },
+  },
+  // M10: a estrutura projeta a história da civilização
+  estrutura: {
+    start(e) { const p = landedPad || world.pads[world.pads.length - 1]; fx.holo = { t: 0, x: (p.x1 + p.x2) / 2, y: p.y }; e.lines = 0; e.beep = 0.5; },
+    step(e, dt) {
+      fx.holo.t = e.t; fx.dark = Math.max(0.35, fx.dark - dt * 0.2);
+      fx.zoom += (0.62 - fx.zoom) * (1 - Math.exp(-dt * 1.0));
+      const L = M.mission.holoLines || [];
+      if (e.lines < L.length && e.t >= L[e.lines][0]) { const [, who, text] = L[e.lines++]; chatter([who, text]); }
+      e.beep -= dt; if (e.beep <= 0) { e.beep = 2.2; sfx.signal(); }
+      if (!e.blast && e.t > 4.4) { e.blast = true; shake = 0.7; fx.flash = 0.9; sfx.thunder(0); }
+      return e.t > 11.5;
+    },
+    finish() { chatter(null); },
+    camera(e) { return [fx.holo.x, fx.holo.y - 150]; },
+  },
+  // M11: a nave alienígena explode atrás do cargueiro; a tripulação de luz no convés
+  resgate: {
+    start(e) {
+      e.pad = landedPad; const h = world.obstacles.filter(o => o.kind === 'hull' && o.style === 'alien'), pts = h.flatMap(o => o.poly);
+      e.ax = pts.reduce((a, p) => a + p[0], 0) / pts.length; e.ay = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      M.reactor = null;
+    },
+    step(e, dt) {
+      fx.zoom += ((e.t < 4.4 ? 0.42 : 1.15) - fx.zoom) * (1 - Math.exp(-dt * (e.t < 4.4 ? 2.5 : 0.9)));
+      if (!e.boom && e.t > 1.6 && !world.obstacles.some(o => o.gone)) { e.boom = true; reactorBlast(); }
+      if (fx.boom) fx.boom.t += dt;
+      if (!e.crew && e.t > 4.8) { e.crew = true; fx.crew = { x: (e.pad.x1 + e.pad.x2) / 2, y: e.pad.y, t: 0, n: 6 }; sfx.board(); }
+      if (fx.crew) fx.crew.t += dt;
+      if (!e.msg && e.t > 7.2) { e.msg = true; showMsg('RESGATE COMPLETO', 'Os últimos de uma civilização antiga. A salvo.', 0, '#9fe8ff'); }
+      return e.t > 11.5;
+    },
+    finish() {},
+    camera(e) { const k = e.t < 4.4 ? 0.55 : 0; return [lerp((e.pad.x1 + e.pad.x2) / 2, e.ax, k), e.pad.y - (e.t < 4.4 ? 80 : 30)]; },
+  },
+};
 function playEnding(done) {
-  const mast = world.obstacles.find(o => o.kind === 'mast');
-  M.ending = { t: 0, done, fired: false, ring: 0, beep: 0, mast, msg: false };
+  M.ending = { t: 0, done, fired: false, kind: ENDINGS[M.mission.ending] };
+  hideMsg(); toast('');
   document.body.classList.add('cine'); chatter(null); setMusic('ending');
-  if (mast) { fx.beamX = mast.x; fx.beamY = mast.top - 4; }
+  M.ending.kind.start(M.ending);
 }
 function endingStep(dt) {
   const e = M.ending; e.t += dt;
-  fx.storm = Math.max(0, fx.storm - dt * 0.8);
-  if (e.t > 0.8) fx.zoom += (0.5 - fx.zoom) * (1 - Math.exp(-dt * 1.1));
-  if (e.t > 1.8 && e.mast) {
-    fx.beam = Math.min(1, fx.beam + dt * 1.2);
-    e.ring -= dt; if (e.ring <= 0) { e.ring = 0.6; fx.rings.push({ r: 8, h: 0 }); }
-    e.beep -= dt; if (e.beep <= 0) { e.beep = 1.3; sfx.signal(); }
-  }
-  for (const r of fx.rings) { r.r += 110 * dt; r.h += 60 * dt; }
-  fx.rings = fx.rings.filter(r => r.r < 260);
-  if (e.t > 3.0 && !e.msg) { e.msg = true; showMsg('SINAL RECEBIDO', 'Não é ruído. É uma mensagem.', 0, '#9fe8ff'); }
-  if (e.t > 7.5) finishEnding();
+  if (e.kind.step(e, dt)) finishEnding();
 }
 function finishEnding() {
   const e = M && M.ending; if (!e || e.fired) return;
   e.fired = true; hideMsg();
-  if (e.mast) fx.beam = 1;
+  e.kind.finish(e);
   e.done();
 }
 function endingCamera() {
-  const e = M.ending; if (!e || !e.mast) return null;
-  return [lerp(ship.x, e.mast.x, 0.5), Math.min(ship.y, e.mast.top) - 60];
+  const e = M.ending; return e ? e.kind.camera(e) : null;
 }
 
 // ---------- Resultado ----------
@@ -605,6 +736,11 @@ $('resNext').addEventListener('click', () => { sfx.click(); if (lastResult && la
 function goEnd(ce) {
   setMode('end'); show('scrEnd'); setMusic('title');
   $('endKicker').textContent = ce.kicker; $('endTitle').textContent = ce.title; $('endTxt').textContent = ce.text;
+  const cr = $('endCredits'); cr.innerHTML = ''; cr.style.display = ce.credits ? '' : 'none';
+  if (ce.credits) { const roll = document.createElement('div'); roll.className = 'roll';
+    for (const [k, v] of ce.credits) { const d = document.createElement('div'); d.innerHTML = '<span></span><b></b>';
+      d.firstChild.textContent = k; d.lastChild.textContent = v; roll.appendChild(d); }
+    cr.appendChild(roll); if (save.music) setMusic('title'); }
   const max = PLANETS.reduce((a, p) => a + p.missions.length * 3, 0);
   $('endStars').textContent = `★ ${totalStars()} de ${max}`;
 }
@@ -626,8 +762,8 @@ function startLab() {
 function pause(on) {
   if (mode !== 'mission' || (M && M.finished)) return;
   paused = on; on ? openModal('modalPause') : closeModal('modalPause');
-  $('pRestart').textContent = M && M.cp ? 'Voltar à última boia' : 'Recomeçar';
-  $('pFromStart').style.display = M && M.cp ? '' : 'none';
+  $('pRestart').textContent = M && M.ocp ? 'Voltar ao ponto salvo' : M && M.cp ? 'Voltar à última boia' : 'Recomeçar';
+  $('pFromStart').style.display = savedPoint() ? '' : 'none';
 }
 $('btnPause').addEventListener('click', e => { e.currentTarget.blur(); pause(true); });
 $('pContinue').addEventListener('click', () => pause(false));
@@ -761,7 +897,7 @@ $('btnReset').addEventListener('click', e => {
 // =====================================================================
 // HUD
 // =====================================================================
-const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab'), wind: $('hWind'), windRow: $('hWindRow'), grav: $('hGrav'), gravRow: $('hGravRow') };
+const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab'), wind: $('hWind'), windRow: $('hWindRow'), grav: $('hGrav'), gravRow: $('hGravRow'), react: $('hReact'), reactRow: $('hReactRow') };
 function updateHUD() {
   const ppm = CONFIG.pxPerMeter;
   const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = ship.a * 180 / Math.PI;
@@ -784,7 +920,9 @@ function updateHUD() {
     hud.windRow.style.display = wind == null ? 'none' : 'flex';
     if (wind != null) { hud.wind.textContent = (wind > 0.2 ? '→ ' : wind < -0.2 ? '← ' : '  ') + Math.abs(wind).toFixed(1) + ' m/s';
       hud.wind.className = Math.abs(wind) > 5 ? 'gust' : ''; }
-    const showG = !!(M.mission.travel || M.mission.pulse);
+    const showG = !!(M.mission.travel || M.mission.pulse || M.planet.gravityMul < 0.2);
+    hud.reactRow.style.display = M.reactor != null ? 'flex' : 'none';
+    if (M.reactor != null) { hud.react.textContent = M.reactor.toFixed(1) + ' s'; hud.react.className = M.reactor < 15 ? 'bad' : 'gust'; }
     hud.gravRow.style.display = showG ? 'flex' : 'none';
     if (showG) { hud.grav.textContent = P.g.toFixed(1) + ' m/s²'; hud.grav.className = P.g < CONFIG.gravity * M.planet.gravityMul * 0.6 ? 'gust' : ''; }
     hud.hull.textContent = M.hullMax ? 'Casco ' + '●'.repeat(M.hull) + '○'.repeat(M.hullMax - M.hull) : '';
@@ -826,7 +964,8 @@ function frame(now) {
     const o = mode === 'mission' && !M.finished ? curObj() : null;
     const nb = mode === 'mission' && world.beacons ? world.beacons.find(b => !b.passed) : null;
     render(alpha, { aim: nb && o ? { x: nb.x, y: nb.y } : null, target: o ? o.pad : null, targetLabel: o ? (o.kind === 'pickup' ? 'PASSAGEIRO' : 'DESTINO') : '',
-      boarding: M && M.boarding != null ? M.boarding / CONFIG.boardTime : null, passenger: M && M.passenger });
+      boarding: M && M.boarding != null ? M.boarding / CONFIG.boardTime : null, passenger: M && M.passenger,
+      beings: M && M.mission.beings && M.boarding != null && o ? { pad: o.pad, k: M.boarding / CONFIG.boardTime, out: o.kind === 'drop' } : null });
     updateHUD();
     dodgeChatter();
     updateEngineAudio(!paused);

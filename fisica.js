@@ -44,7 +44,7 @@ function buildWorld(def, theme) {
   Object.assign(world, { beacons: [], geysers: [], crystals: [], wreck: null, backdrop: [], themeAt: null });
   const rnd = mulberry32(def.seed || 7), rough = def.rough ?? 12;
 
-  const pads = (def.pads || []).map(p => ({ id: p.id, x1: p.x - p.w / 2, x2: p.x + p.w / 2, y: p.y, label: p.label || '', tower: false }));
+  const pads = (def.pads || []).map(p => ({ id: p.id, x1: p.x - p.w / 2, x2: p.x + p.w / 2, y: p.y, label: p.label || '', tower: false, float: !!p.float, style: p.style || null }));
   for (const p of pads) p.tower = p.y < interpCtrl(def.terrain, (p.x1 + p.x2) / 2) - 30;
   const ground = pads.filter(p => !p.tower);
 
@@ -62,8 +62,8 @@ function buildWorld(def, theme) {
       y = interpCtrl(def.terrain, x) + (rnd() - 0.5) * 2 * rough;
       for (const p of ground) { const d = Math.min(Math.abs(x - p.x1), Math.abs(x - p.x2)); if (d < 70) y = lerp(p.y + 4, y, d / 70); }
     }
-    if (x < edge) y = lerp(-600, y, Math.pow(x / edge, 0.6));
-    if (x > W - edge) y = lerp(-600, y, Math.pow((W - x) / edge, 0.6));
+    if (!def.open && x < edge) y = lerp(-600, y, Math.pow(x / edge, 0.6));
+    if (!def.open && x > W - edge) y = lerp(-600, y, Math.pow((W - x) / edge, 0.6));
     return [x, y];
   });
 
@@ -75,7 +75,8 @@ function buildWorld(def, theme) {
   };
   world.obstacles = [];
   for (const p of pads) if (p.tower) {
-    world.obstacles.push({ poly: rect(p.x1 + 14, p.x2 - 14, p.y + 8), kind: 'tower' });
+    // float: plataforma presa a um casco (sem torre embaixo). style 'monolith': torre lisa da estrutura.
+    if (!p.float) world.obstacles.push({ poly: p.style === 'monolith' ? rect(p.x1 - 10, p.x2 + 10, p.y + 8) : rect(p.x1 + 14, p.x2 - 14, p.y + 8), kind: 'tower', style: p.style });
     world.obstacles.push({ poly: rect(p.x1, p.x2, p.y, p.y + 8), kind: 'slab' });
   }
   for (const [x1, x2, top] of def.pillars || []) world.obstacles.push({ poly: rect(x1, x2, top), kind: 'pillar' });
@@ -94,6 +95,8 @@ function buildWorld(def, theme) {
     const top = def.ceilingTop ? def.ceilingTop.map(([x, y]) => [x, y + (rnd() - 0.5) * rough]).reverse() : [[c[c.length - 1][0], -800], [c[0][0], -800]];
     world.obstacles.push({ poly: [...pts, ...top], kind: 'ceiling', line: pts, top: def.ceilingTop ? top.slice().reverse() : null });
   }
+  // cascos de naves (sólidos): { style: 'alien' | 'human', poly: [[x, y], ...] }
+  for (const h of def.hulls || []) world.obstacles.push({ poly: h.poly, kind: 'hull', style: h.style || 'human' });
   world.pads = pads;
 
   const st = def.start || { x: 200, y: 300 };
@@ -138,7 +141,7 @@ function padAt(x, sy) { return world.pads.find(p => x >= p.x1 && x <= p.x2 && Ma
 
 function hitsSolid(x, y) {
   if (y >= groundY(x)) return true;
-  for (const o of world.obstacles) if (pointInPoly(x, y, o.poly)) return true;
+  for (const o of world.obstacles) if (!o.gone && pointInPoly(x, y, o.poly)) return true;
   return false;
 }
 

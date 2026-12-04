@@ -32,7 +32,12 @@
 // dark:    escuridão { max } (0..1), ou { max, from, to } para escurecer ao longo de x.
 // crystals: cristais luminosos [x, tamanho] (só enfeite, mas iluminam no escuro).
 // wreck:   nave caída { x, y, a } (enfeite).
-// chapterEnd: tela de fim de capítulo na primeira vez que a missão é completada.
+// chapterEnd: tela de fim de capítulo na primeira vez que a missão é completada (credits = créditos rolando).
+// route:   etapas [tipo, plataforma]: 'pickup' embarca, 'drop' desembarca (e salva o ponto), 'dest' termina.
+// reactor: { after, time } contagem regressiva depois do embarque nº "after".
+// falls:   pedras que caem [x, período, atraso] a partir de fallsTop.
+// hulls:   cascos sólidos de naves. pads com float: true ficam presos ao casco (sem torre).
+// aboard:  passageiro já a bordo desde o início. ending: cena final ('sinal', 'estrutura', 'resgate').
 // =====================================================================
 
 const SPEAKERS = {
@@ -367,7 +372,7 @@ const PLANETS = [
           ],
           after: [
             ['DANTE', 'Lá no fundo do vale tem uma estrutura. Lisa, enorme. Não fomos nós que construímos.'],
-            ['LUMA', 'E o sinal mudou. Agora ele aponta pra fora do sistema.'],
+            ['LUMA', 'E o sinal mudou. Agora ele vem de longe, do limite do sistema.'],
             ['NEO', 'Então a rota continua.'],
           ],
         },
@@ -378,7 +383,120 @@ const PLANETS = [
           ['near', 'ONDINA', 'Clareira à vista. Traz esse teimoso pra casa.'],
         ],
         chapterEnd: { kicker: 'FIM DO CAPÍTULO 2', title: 'Continua...',
-          text: 'Uma estrutura que ninguém construiu. Um sinal que aponta pra longe. A Rota Estelar acaba de ficar maior.' },
+          text: 'Uma estrutura que ninguém construiu. Um sinal vindo do limite do sistema. Falta pouco, Neo.' },
+      },
+      {
+        id: 'm10', title: 'A estrutura', type: 'entrega',
+        hint: 'Pedras caem das paredes: a poeira avisa onde',
+        base: 280, starBonus: 65, par: 50, fuel: 60,
+        width: 1800, height: 1800,
+        terrain: [[0, 500], [150, 520], [330, 520], [420, 540], [470, 700], [500, 950], [520, 1250], [560, 1600],
+                  [650, 1660], [900, 1680], [1200, 1670], [1300, 1640], [1360, 1300], [1400, 1000], [1440, 700],
+                  [1500, 560], [1650, 540], [1800, 520]],
+        rough: 14,
+        pads: [
+          { id: 'borda', x: 230, w: 110, y: 520, label: 'BORDA' },
+          { id: 'estrutura', x: 950, w: 110, y: 1300, label: 'ESTRUTURA', style: 'monolith' },
+        ],
+        rocks: [[560, 860, 80, 71], [1350, 900, 85, 72], [950, 1020, 52, 73], [600, 1300, 50, 74], [1300, 1420, 55, 75]],
+        falls: [[700, 4.5, 0], [1190, 4.5, 2.2], [840, 5.5, 1.0], [1080, 5.5, 3.5]],   // pedras que caem: [x, período, atraso]
+        fallsTop: 380,                                                                  // de onde caem (y)
+        fallsFromY: 640,                                                                // só caem com a nave abaixo desta altura
+        crystals: [[300, 5], [1620, 6], [640, 7], [780, 6], [1130, 8], [1240, 6]],
+        pulse: { period: 7, warn: 1.2, dur: 2.4, mul: 0.15 },
+        dark: { max: 0.75, fromY: 650, toY: 1250 },
+        start: { pad: 'borda' },
+        aboard: true, passenger: 'Dra. Luma',     // a Luma já sai a bordo
+        dest: 'estrutura',
+        ending: 'estrutura',      // cena: a estrutura projeta a história
+        holoLines: [              // falas durante a cena: [segundos, QUEM, fala]
+          [1.2, 'LUMA', 'São eles. Os construtores. Eles viviam aqui.'],
+          [4.6, 'LUMA', 'Uma arma... deu errado. Foi isso que enlouqueceu o planeta.'],
+          [8.0, 'LUMA', 'Uma nave escapou. O sinal é dela. É um pedido de socorro.'],
+        ],
+        radio: {
+          before: [
+            ['ONDINA', 'O Dante marcou onde viu a estrutura. Fundo do cânion, onde a luz quase não chega.'],
+            ['LUMA', 'Eu vou junto. Se aquilo guarda alguma resposta, preciso ver com meus olhos.'],
+            ['DANTE', 'E fiquem de olho nas paredes. Elas desabam sozinhas.'],
+          ],
+          after: [
+            ['ONDINA', 'Quarenta anos atrás, Eco enlouqueceu de um dia pro outro. As colônias fugiram sem saber por quê.'],
+            ['LUMA', 'Agora sabemos. E a nave que escapou ainda está chamando, à deriva no limite do sistema.'],
+            ['NEO', 'Então vamos levar suprimentos. E trazer todo mundo pra casa.'],
+          ],
+        },
+        talk: [
+          ['y:700', 'NEO', 'Descendo. Segura firme, doutora.'],
+          ['rock', 'DANTE', 'Pedra caindo! Olha pra cima, Neo!'],
+          ['pulse', 'LUMA', 'Os pulsos estão mais fortes aqui embaixo.'],
+          ['near', 'LUMA', 'Pouse em cima dela. Com cuidado.'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'deriva',
+    name: 'NAVE À DERIVA',
+    blurb: 'Limite do sistema. Sem ar e quase sem gravidade.',
+    gravityMul: 0.03,
+    drag: 0,
+    unlock: { planet: 'eco', text: 'Complete Eco' },
+    theme: {
+      planet: ['#bff4ff', '#1f4a5a'],
+      skyTop: '#010103', skyBottom: '#050a12', star: '#ffffff',
+      groundTop: '#3a3a44', groundBottom: '#101014', edge: '#8a8a9a',
+      rock: '#2e3440', rockEdge: '#7c8aa0',
+    },
+    missions: [
+      {
+        id: 'm11', title: 'O último pedido', type: 'resgate',
+        hint: 'Duas viagens: doca de cima, depois o hangar (entrada pela popa)',
+        base: 350, starBonus: 80, par: 180, fuel: 70,
+        width: 3700, height: 1600, open: true,    // open: espaço aberto, sem paredões nas bordas
+        terrain: [[0, 2300], [3700, 2300]], rough: 0,
+        pads: [
+          { id: 'cargueiro', x: 700, w: 140, y: 820, label: 'CARGUEIRO', float: true },
+          { id: 'docaA', x: 2455, w: 110, y: 700, label: 'DOCA', float: true },
+          { id: 'docaB', x: 2950, w: 90, y: 900, label: 'HANGAR', float: true },
+        ],
+        hulls: [   // cascos sólidos: { style: 'human' | 'alien', poly }
+          { style: 'human', poly: [[560, 832], [840, 832], [900, 880], [840, 980], [560, 980], [500, 900]] },
+          { style: 'alien', poly: [[2250, 782], [2330, 712], [2580, 712], [2650, 752], [3260, 752], [3330, 778], [3330, 782]] },
+          { style: 'alien', poly: [[2230, 780], [2850, 780], [2850, 912], [3330, 912], [3290, 990], [2330, 1020], [2210, 920]] },
+          { style: 'alien', poly: [[2140, 820], [2232, 790], [2232, 960], [2140, 935]] },
+        ],
+        rocks: [[1150, 700, 40, 61], [1300, 950, 55, 62], [1450, 620, 35, 63], [1600, 860, 50, 64], [1750, 1060, 38, 65],
+                [1850, 720, 45, 66], [2000, 940, 40, 67], [3520, 640, 45, 68], [3480, 1080, 40, 69]],
+        start: { pad: 'cargueiro' },
+        passenger: 'a tripulação', passengerUp: 'TRIPULAÇÃO',
+        route: [['pickup', 'docaA'], ['drop', 'cargueiro'], ['pickup', 'docaB'], ['dest', 'cargueiro']],
+        reactor: { after: 2, time: 80 },   // depois do 2º embarque, o reator tem 80 s
+        beings: true, sparks: true,
+        ending: 'resgate',
+        radio: {
+          before: [
+            ['ONDINA', 'Trouxe o cargueiro da estação até o limite do sistema. É o mais perto que ele chega.'],
+            ['LUMA', 'A nave deles está morrendo. Leve os suprimentos e traga a tripulação para o cargueiro.'],
+            ['ONDINA', 'Duas viagens. A doca de cima primeiro. O hangar de baixo só tem entrada pela popa.'],
+          ],
+          after: [
+            ['LUMA', 'Eles disseram uma palavra só. Repetiram até eu entender.'],
+            ['LUMA', 'Obrigado.'],
+            ['ONDINA', 'Rota Estelar, aqui é a base. Todas as naves, voltem pra casa.'],
+            ['NEO', 'Entendido, Ondina. Voltando pra casa.'],
+          ],
+        },
+        talk: [
+          ['board1', 'LUMA', 'Eles estão a bordo. Estão... brilhando. Acho que é assim que eles sorriem.'],
+          ['drop1', 'ONDINA', 'Primeiro grupo seguro. Falta o hangar de baixo: entrada pela popa.'],
+          ['board2', 'ONDINA', 'O reator deles entrou em estado crítico! Oitenta segundos, Neo!'],
+        ],
+        chapterEnd: { kicker: 'FIM', title: 'Rota Estelar',
+          text: 'Uma entrega, um resgate e os últimos de uma civilização a salvo. Obrigado por jogar.',
+          credits: [['Piloto', 'Neo'], ['Despachante', 'Ondina'], ['Minerador', 'Dante'], ['Cientista', 'Dra. Luma'],
+                    ['Os sobreviventes', 'A tripulação da última nave'], ['Ideia, roteiro e direção', 'goodspace-br'],
+                    ['Programação, arte e som', 'Claude'], ['Obrigado por jogar', 'Rota Estelar']] },
       },
     ],
   },
