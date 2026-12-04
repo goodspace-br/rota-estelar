@@ -110,6 +110,15 @@ const CONFIG = {
   rotationSpeed: 200,      // °/s — velocidade máxima de giro (esquema A)
   angularInertia: 0.12,    // s — tempo para o giro responder (0 = instantâneo)
   autoLevelSpeed: 6.0,     // 1/s — rapidez com que o esquema B endireita a nave
+  momentInertia: 0.9,      // m² — inércia de giro do corpo (por unidade de massa)
+
+  // Amortecedores (cada perna é uma mola-amortecedor)
+  suspensionK: 25,         // 1/s² — rigidez da mola (aceleração por metro comprimido)
+  suspensionC: 4,          // 1/s  — amortecimento (aceleração por m/s de compressão)
+  legTravel: 0.6,          // m — curso da perna antes do batente
+  legFriction: 0.8,        // atrito do pé com o chão
+  settleSpeed: 0.3,        // m/s — abaixo disso a nave conta como parada
+  settleTime: 0.4,         // s — tempo parada nas duas pernas para validar o pouso
 
   // Limites de pouso
   landMaxVy: 2.5,          // m/s vertical
@@ -150,6 +159,9 @@ const TUNABLES = [
   ['lateralThrust',  'Empuxo lateral (B)',   0,   20,  0.1,  'm/s²'],
   ['rotationSpeed',  'Velocidade de rotação (A)', 30, 500, 5, '°/s'],
   ['angularInertia', 'Inércia angular (A)',  0,   1,   0.01, 's'],
+  ['sec', 'Amortecedores'],
+  ['suspensionK',    'Rigidez da mola (k)',  5,   150, 1,    '1/s²'],
+  ['suspensionC',    'Amortecimento (c)',    0,   30,  0.5,  '1/s'],
   ['sec', 'Limites de pouso'],
   ['landMaxVy',      'Vel. vertical máx.',   0.5, 10,  0.1,  'm/s'],
   ['landMaxVx',      'Vel. horizontal máx.', 0.5, 10,  0.1,  'm/s'],
@@ -242,7 +254,6 @@ function groundY(x) {
 // Nave
 // =====================================================================
 const HULL = [[0, -17], [7, -10], [11, 0], [12, 6], [-12, 6], [-11, 0], [-7, -10]];
-const FEET = [[-15, 14], [15, 14]];
 const HULL_TEST = (() => { const p = []; for (let i = 0; i < HULL.length; i++) { const a = HULL[i], b = HULL[(i + 1) % HULL.length];
   p.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); } return p; })();
 
@@ -263,6 +274,8 @@ function resetShip() {
   ship.vx = ship.vy = 0; ship.a = ship.pa = 0; ship.w = 0; ship.flame = 0;
   ship.main = ship.latL = ship.latR = false;
   state = 'ready'; fuelUsed = 0;
+  airTime = 1; touchScore = 0; touchStats = null; settleTimer = 0;
+  for (const L of LEGS) { L.comp = 0; L.contact = false; L.surf = null; }
   showMsg('PRONTO', 'Acione qualquer comando para começar', 0);
   cam.x = ship.x; cam.y = ship.y;
 }
@@ -427,8 +440,30 @@ function updateParticles(dt) {
 }
 
 // =====================================================================
-// Física (passo fixo)
+// Física (passo fixo) — corpo rígido + pernas com mola-amortecedor
 // =====================================================================
+// Pernas: quadril (fixo no casco) e pé em repouso, em coordenadas locais (px).
+const LEGS = [
+  { hip: [-8, 4], foot: [-15, 14], comp: 0, contact: false, surf: null },
+  { hip: [8, 4],  foot: [15, 14],  comp: 0, contact: false, surf: null },
+];
+for (const L of LEGS) { const dx = L.foot[0] - L.hip[0], dy = L.foot[1] - L.hip[1], n = Math.hypot(dx, dy); L.dir = [dx / n, dy / n]; }
+
+// Superfície de apoio sob um ponto: terreno (heightfield). Retorna altura e tangente.
+function groundSeg(x) {
+  const t = world.terrain;
+  if (x <= t[0][0] || x >= t[t.length - 1][0]) return null;
+  let lo = 0, hi = t.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m][0] <= x) lo = m; else hi = m; }
+  const a = t[lo], b = t[hi], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+  return { y: a[1] + dy * (x - a[0]) / dx, tx: dx / len, ty: dy / len };
+}
+
+let airTime = 0;          // tempo sem nenhuma perna apoiada
+let touchScore = 0;       // pior razão impacto/limite desde o último voo
+let touchStats = null;    // valores do primeiro toque (para a mensagem)
+let settleTimer = 0;
+
 function step(dt) {
   simTime += dt;
   const ppm = CONFIG.pxPerMeter;
@@ -441,22 +476,11 @@ function step(dt) {
   }
   if (state === 'crashed') { ship.main = ship.latL = ship.latR = false; ship.flame = 0; updateParticles(dt); return; }
 
-  // --- rotação ---
-  const maxW = CONFIG.rotationSpeed * Math.PI / 180;
-  let targetW;
-  if (state === 'landed') targetW = 0;
-  else if (scheme === 'A') targetW = ((i.right ? 1 : 0) - (i.left ? 1 : 0)) * maxW;
-  else targetW = clamp(-ship.a * CONFIG.autoLevelSpeed, -Math.max(maxW, 4), Math.max(maxW, 4)); // B: auto-endireita
-  const tau = scheme === 'A' ? CONFIG.angularInertia : 0.05;
-  const k = tau <= 0.001 ? 1 : 1 - Math.exp(-dt / tau);
-  ship.w += (targetW - ship.w) * k;
-  if (state !== 'landed') ship.a = normAngle(ship.a + ship.w * dt);
-
-  // --- forças ---
+  // --- propulsores ---
   ship.main = i.up;
   ship.latL = scheme === 'B' && i.right && !i.left;   // jato do lado esquerdo empurra para a direita
   ship.latR = scheme === 'B' && i.left && !i.right;
-  let ax = 0, ay = CONFIG.gravity * ppm;
+  let ax = 0, ay = CONFIG.gravity * ppm, alpha = 0;
   if (ship.main) {
     ax += Math.sin(ship.a) * CONFIG.thrust * ppm;
     ay += -Math.cos(ship.a) * CONFIG.thrust * ppm;
@@ -467,27 +491,93 @@ function step(dt) {
     fuelUsed += CONFIG.lateralFuelRate * dt;
   }
   ship.flame += ((ship.main ? 1 : 0) - ship.flame) * (1 - Math.exp(-dt / 0.06));
-
-  // --- efeitos do propulsor ---
-  if (ship.main) {
-    const dx = -Math.sin(ship.a), dy = Math.cos(ship.a);
-    emitFlame(0, 8, dx, dy, 190, 3, 3.2);
-  }
+  if (ship.main) emitFlame(0, 8, -Math.sin(ship.a), Math.cos(ship.a), 190, 3, 3.2);
   if (ship.latL) emitFlame(-11, -1, -Math.cos(ship.a), -Math.sin(ship.a), 120, 1, 1.8);
   if (ship.latR) emitFlame(11, -1, Math.cos(ship.a), Math.sin(ship.a), 120, 1, 1.8);
 
-  // --- pousado ---
-  if (state === 'landed') {
-    if (ay < 0) { state = 'flying'; takeoffTime = simTime; }
-    else { ship.vx = ship.vy = 0; updateParticles(dt); return; }
+  // --- controle de giro (RCS) ---
+  const grounded = LEGS.some(L => L.contact);
+  const maxW = CONFIG.rotationSpeed * Math.PI / 180;
+  const rotIn = (i.right ? 1 : 0) - (i.left ? 1 : 0);
+  let targetW = null;
+  if (scheme === 'A') { if (rotIn || !grounded) targetW = rotIn * maxW; }          // solto no ar = estabiliza
+  else if (!grounded) targetW = clamp(-ship.a * CONFIG.autoLevelSpeed, -Math.max(maxW, 4), Math.max(maxW, 4));
+  if (targetW !== null) {
+    const tau = Math.max(scheme === 'A' ? CONFIG.angularInertia : 0.05, dt);
+    alpha += (targetW - ship.w) / tau;
+  }
+
+  // --- pernas: mola-amortecedor + atrito, aplicadas no pé (geram torque) ---
+  const c = Math.cos(ship.a), s = Math.sin(ship.a);
+  const travel = CONFIG.legTravel * ppm;
+  let contacts = 0;
+  for (const L of LEGS) {
+    const fx = ship.x + L.foot[0] * c - L.foot[1] * s, fy = ship.y + L.foot[0] * s + L.foot[1] * c;
+    const seg = groundSeg(fx);
+    L.contact = false; L.surf = null;
+    if (!seg) { L.comp = 0; continue; }
+    const nx = seg.ty, ny = -seg.tx;                       // normal para fora do chão
+    const pen = (fy - seg.y) * -ny;                        // penetração ao longo da normal (px)
+    if (pen <= 0) { L.comp = Math.max(0, L.comp - 60 * dt); continue; }
+    const rx = fx - ship.x, ry = fy - ship.y;
+    const vpx = ship.vx - ship.w * ry, vpy = ship.vy + ship.w * rx;   // velocidade do pé
+    const rate = -(vpx * nx + vpy * ny);                   // velocidade de compressão (px/s)
+    let Fn = CONFIG.suspensionK * pen / ppm + CONFIG.suspensionC * rate / ppm;
+    if (pen > travel) Fn += CONFIG.suspensionK * 10 * (pen - travel) / ppm;   // batente
+    Fn = Math.max(0, Fn);
+    const vt = (vpx * seg.tx + vpy * seg.ty) / ppm;
+    const Ft = clamp(-vt * 25, -CONFIG.legFriction * Fn, CONFIG.legFriction * Fn);
+    const Fx = (nx * Fn + seg.tx * Ft), Fy = (ny * Fn + seg.ty * Ft);  // m/s² (massa 1)
+    ax += Fx * ppm; ay += Fy * ppm;
+    alpha += ((rx * Fy - ry * Fx) / ppm) / CONFIG.momentInertia;
+    L.comp = Math.min(pen, travel + 1); L.contact = true;
+    L.surf = { x: fx, onPad: fx >= world.pad.x1 && fx <= world.pad.x2 && Math.abs(seg.y - world.pad.y) < 1 };
+    contacts++;
   }
 
   // --- integração (Euler semi-implícito) ---
-  ship.vx += ax * dt; ship.vy += ay * dt;
-  ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+  ship.vx += ax * dt; ship.vy += ay * dt; ship.w += alpha * dt;
+  ship.x += ship.vx * dt; ship.y += ship.vy * dt; ship.a = normAngle(ship.a + ship.w * dt);
 
-  collide();
+  // --- toque: avalia o impacto no primeiro contato depois de voar ---
+  if (contacts > 0 && airTime > 0.08) {
+    const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = Math.abs(ship.a * 180 / Math.PI);
+    if (vy > CONFIG.landMaxVy) return crash(`Rápido demais na vertical (${vy.toFixed(1)} m/s)`);
+    if (Math.abs(vx) > CONFIG.landMaxVx) return crash(`Rápido demais na horizontal (${Math.abs(vx).toFixed(1)} m/s)`);
+    if (ang > CONFIG.landMaxAngle) return crash(`Nave inclinada demais (${ang.toFixed(0)}°)`);
+    const sc = Math.max(Math.max(vy, 0) / CONFIG.landMaxVy, Math.abs(vx) / CONFIG.landMaxVx, ang / CONFIG.landMaxAngle);
+    if (sc >= touchScore) { touchScore = sc; touchStats = { vy, vx: Math.abs(vx), ang }; }
+  }
+  if (contacts === 0) {
+    airTime += dt; settleTimer = 0;
+    if (state === 'landed') { state = 'flying'; takeoffTime = simTime; }
+    if (airTime > 0.5) { touchScore = 0; touchStats = null; }
+  } else airTime = 0;
+
+  if (collide()) { updateParticles(dt); return; }
+
+  // --- assentou? duas pernas na plataforma, quase parada ---
+  const both = contacts === 2 && LEGS.every(L => L.surf && L.surf.onPad);
+  const still = Math.hypot(ship.vx, ship.vy) / ppm < CONFIG.settleSpeed && Math.abs(ship.w) < 0.3 &&
+    Math.abs(ship.a * 180 / Math.PI) <= CONFIG.landMaxAngle;
+  if (state === 'flying' && both && still) {
+    settleTimer += dt;
+    if (settleTimer >= CONFIG.settleTime) land();
+  } else if (state === 'flying') settleTimer = 0;
+
   updateParticles(dt);
+}
+
+function land() {
+  state = 'landed';
+  const st = touchStats || { vy: 0, vx: 0, ang: 0 };
+  const q = touchScore < CONFIG.ratingPerfect ? 0 : touchScore < CONFIG.ratingGood ? 1 : 2;
+  if (simTime - takeoffTime > 1.0) {
+    showMsg(['POUSO PERFEITO', 'POUSO BOM', 'POUSO DURO'][q],
+      `toque: vert ${st.vy.toFixed(1)} m/s · horiz ${st.vx.toFixed(1)} m/s · ${st.ang.toFixed(0)}° — ▲ para decolar`, 3,
+      ['#4ef08a', '#ffd36b', '#ff9a4a'][q]);
+    sfxLand(q);
+  }
 }
 
 function hitsSolid(x, y) {
@@ -496,51 +586,22 @@ function hitsSolid(x, y) {
   return false;
 }
 
+// Retorna true se explodiu.
 function collide() {
-  // 1) casco contra terreno e obstáculos
   for (const [lx, ly] of HULL_TEST) {
     const [x, y] = toWorld(lx, ly);
-    if (hitsSolid(x, y)) return crash('Colisão com o casco');
+    if (hitsSolid(x, y)) { crash('Colisão com o casco'); return true; }
   }
-  // 2) vértices do terreno/obstáculos dentro do casco (pontas finas)
   const hull = HULL.map(([lx, ly]) => toWorld(lx, ly));
-  for (const v of world.terrain) if (Math.abs(v[0] - ship.x) < 25 && pointInPoly(v[0], v[1], hull)) return crash('Colisão com o terreno');
+  for (const v of world.terrain) if (Math.abs(v[0] - ship.x) < 25 && pointInPoly(v[0], v[1], hull)) { crash('Colisão com o terreno'); return true; }
   for (const o of world.obstacles) for (const v of o.poly)
-    if (Math.abs(v[0] - ship.x) < 25 && Math.abs(v[1] - ship.y) < 25 && pointInPoly(v[0], v[1], hull)) return crash('Colisão com obstáculo');
-
-  // 3) pernas
-  const pad = world.pad;
-  const feet = FEET.map(([lx, ly]) => toWorld(lx, ly));
-  let padTouch = false;
-  for (const [x, y] of feet) {
-    for (const o of world.obstacles) if (pointInPoly(x, y, o.poly)) return crash('Perna bateu em obstáculo');
-    if (y >= groundY(x)) {
-      if (x >= pad.x1 && x <= pad.x2) padTouch = true;
-      else return crash('Pouso fora da plataforma');
-    }
+    if (Math.abs(v[0] - ship.x) < 25 && Math.abs(v[1] - ship.y) < 25 && pointInPoly(v[0], v[1], hull)) { crash('Colisão com obstáculo'); return true; }
+  for (const L of LEGS) {
+    const [x, y] = toWorld(L.foot[0] - L.dir[0] * L.comp, L.foot[1] - L.dir[1] * L.comp);
+    for (const o of world.obstacles) if (pointInPoly(x, y, o.poly)) { crash('Perna bateu em obstáculo'); return true; }
+    if (groundY(x) < -1e8) { crash('Saiu da área'); return true; }
   }
-  if (!padTouch) return;
-
-  // 4) avaliação do pouso
-  const ppm = CONFIG.pxPerMeter;
-  const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = Math.abs(ship.a * 180 / Math.PI);
-  if (!feet.every(([x]) => x >= pad.x1 && x <= pad.x2)) return crash('Uma perna ficou fora da plataforma');
-  if (vy > CONFIG.landMaxVy) return crash(`Rápido demais na vertical (${vy.toFixed(1)} m/s)`);
-  if (Math.abs(vx) > CONFIG.landMaxVx) return crash(`Rápido demais na horizontal (${Math.abs(vx).toFixed(1)} m/s)`);
-  if (ang > CONFIG.landMaxAngle) return crash(`Nave inclinada demais (${ang.toFixed(0)}°)`);
-
-  const score = Math.max(Math.max(vy, 0) / CONFIG.landMaxVy, Math.abs(vx) / CONFIG.landMaxVx, ang / CONFIG.landMaxAngle);
-  const q = score < CONFIG.ratingPerfect ? 0 : score < CONFIG.ratingGood ? 1 : 2;
-  // assenta a nave nas duas pernas
-  ship.a = 0; ship.w = 0; ship.vx = ship.vy = 0;
-  ship.y = pad.y - FEET[0][1];
-  state = 'landed';
-  if (simTime - takeoffTime > 0.6) {
-    const label = ['POUSO PERFEITO', 'POUSO BOM', 'POUSO DURO'][q];
-    showMsg(label, `vert ${vy.toFixed(1)} m/s · horiz ${Math.abs(vx).toFixed(1)} m/s · ${ang.toFixed(0)}° — ▲ para decolar`, 3,
-      ['#4ef08a', '#ffd36b', '#ff9a4a'][q]);
-    sfxLand(q);
-  }
+  return false;
 }
 
 function crash(reason) {
@@ -669,9 +730,15 @@ function drawShip(x, y, a) {
     ctx.globalCompositeOperation = 'source-over';
   }
   // pernas
-  ctx.strokeStyle = '#9aa3b8'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-15, 14); ctx.moveTo(8, 4); ctx.lineTo(15, 14); ctx.stroke();
-  ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-18, 14); ctx.lineTo(-12, 14); ctx.moveTo(12, 14); ctx.lineTo(18, 14); ctx.stroke();
+  for (const L of LEGS) {
+    const fx = L.foot[0] - L.dir[0] * L.comp, fy = L.foot[1] - L.dir[1] * L.comp;
+    ctx.strokeStyle = '#c3cadb'; ctx.lineWidth = 1.4;                 // haste (desliza)
+    ctx.beginPath(); ctx.moveTo(L.hip[0] + L.dir[0] * 2, L.hip[1] + L.dir[1] * 2); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.strokeStyle = '#7f889e'; ctx.lineWidth = 3;                   // cilindro (fixo)
+    ctx.beginPath(); ctx.moveTo(L.hip[0], L.hip[1]); ctx.lineTo(L.hip[0] + L.dir[0] * 6, L.hip[1] + L.dir[1] * 6); ctx.stroke();
+    ctx.strokeStyle = L.contact ? '#ffd36b' : '#9aa3b8'; ctx.lineWidth = 2.5;  // sapata
+    ctx.beginPath(); ctx.moveTo(fx - 3, fy); ctx.lineTo(fx + 3, fy); ctx.stroke();
+  }
   // bocal
   ctx.fillStyle = '#5d6476'; ctx.fillRect(-4, 5, 8, 3);
   // casco
