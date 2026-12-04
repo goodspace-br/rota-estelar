@@ -1,0 +1,600 @@
+'use strict';
+// =====================================================================
+// Save (localStorage com try/catch)
+// =====================================================================
+const SAVE_KEY = 'rotaEstelar.v1';
+function defaultSave() {
+  return { credits: 0, difficulty: 'piloto', scheme: 'A', music: true, sfx: true,
+    upgrades: { motor: 0, amortecedores: 0 }, missions: {}, seen: {}, introSeen: false };
+}
+function loadSave() {
+  const d = defaultSave();
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (s && typeof s === 'object') return { ...d, ...s, upgrades: { ...d.upgrades, ...(s.upgrades || {}) },
+      missions: s.missions || {}, seen: s.seen || {} };
+  } catch (_) {}
+  return d;
+}
+const save = loadSave();
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {} }
+scheme = save.scheme;
+audioPrefs.music = save.music; audioPrefs.sfx = save.sfx;
+
+// =====================================================================
+// Consultas de progresso
+// =====================================================================
+const planetById = id => PLANETS.find(p => p.id === id);
+const playable = p => p.missions.filter(m => !m.soon);
+const missionDone = m => !!(save.missions[m.id] && save.missions[m.id].done);
+const planetComplete = p => playable(p).length > 0 && playable(p).every(missionDone);
+const planetUnlocked = p => !p.unlock || planetComplete(planetById(p.unlock.planet));
+const missionUnlocked = (p, idx) => idx === 0 || missionDone(p.missions[idx - 1]);
+const starsOf = m => (save.missions[m.id] && save.missions[m.id].stars) || 0;
+const totalStars = () => PLANETS.reduce((a, p) => a + p.missions.reduce((b, m) => b + starsOf(m), 0), 0);
+const fmtTime = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+const diff = () => DIFFICULTY[save.difficulty] || DIFFICULTY.piloto;
+
+// =====================================================================
+// Estado geral
+// =====================================================================
+let mode = 'title';        // title | map | garage | mission | lab | result
+let paused = false;
+let M = null;              // missão em andamento
+let mapPlanet = 'ferrugem';
+const $ = id => document.getElementById(id);
+
+function computeParams() {
+  if (mode !== 'mission' || !M) return labParams();
+  const C = CONFIG, d = diff(), U = UPGRADES, mo = save.upgrades.motor, am = save.upgrades.amortecedores;
+  const lim = d.limitMul * (1 + am * U.amortecedores.limitsPerLevel);
+  return {
+    g: C.gravity * M.planet.gravityMul,
+    thrust: C.thrust * (1 + mo * U.motor.thrustPerLevel),
+    lateral: C.lateralThrust * (1 + mo * U.motor.thrustPerLevel),
+    mass: 1 + mo * U.motor.massPerLevel + (M.passenger ? C.passengerMass : 0),
+    k: C.suspensionK, c: C.suspensionC * (1 + am * U.amortecedores.dampingPerLevel),
+    travel: C.legTravel * (1 + am * U.amortecedores.travelPerLevel),
+    limVy: C.landMaxVy * lim, limVx: C.landMaxVx * lim, limAng: C.landMaxAngle * lim,
+    drag: M.planet.drag || 0, windX: 0,
+  };
+}
+
+// =====================================================================
+// Telas
+// =====================================================================
+function show(screen) {
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === screen);
+}
+function setMode(m) {
+  mode = m; paused = false;
+  document.body.dataset.mode = m;
+  closeModal('modalPause');
+  if (m !== 'lab') $('panel').classList.remove('open');
+  hideMsg(); toast('');
+}
+
+function goTitle() {
+  setMode('title'); show('scrTitle'); setMusic('title');
+  $('btnDiff').textContent = 'Dificuldade: ' + diff().name;
+}
+function goMap() {
+  setMode('map'); show('scrMap'); setMusic('map'); renderMap();
+  if (!save.introSeen) { save.introSeen = true; persist(); showRadio(INTRO_RADIO); }
+}
+function goGarage() { setMode('garage'); show('scrGarage'); renderGarage(); }
+
+// ---------- Mapa ----------
+function renderMap() {
+  $('mapCredits').textContent = '₡ ' + save.credits;
+  $('mapStars').textContent = '★ ' + totalStars();
+  const box = $('planets'); box.innerHTML = '';
+  for (const p of PLANETS) {
+    const un = planetUnlocked(p), st = p.missions.reduce((a, m) => a + starsOf(m), 0);
+    const b = document.createElement('button');
+    b.className = 'planet' + (p.id === mapPlanet ? ' sel' : '') + (un ? '' : ' locked');
+    b.innerHTML = `<span class="orb" style="--c1:${p.theme.planet[0]};--c2:${p.theme.planet[1]}"></span>
+      <span class="pname"></span><span class="psub"></span>`;
+    b.querySelector('.pname').textContent = p.name;
+    b.querySelector('.psub').textContent = un ? `★ ${st}/${p.missions.length * 3}` : '🔒 ' + p.unlock.text;
+    b.addEventListener('click', () => { sfx.click(); mapPlanet = p.id; renderMap(); });
+    box.appendChild(b);
+  }
+  const p = planetById(mapPlanet), list = $('missions');
+  $('planetTitle').textContent = p.name;
+  $('planetBlurb').textContent = p.blurb;
+  list.innerHTML = '';
+  if (!planetUnlocked(p)) {
+    list.innerHTML = '<div class="mlocked"></div>';
+    list.firstChild.textContent = 'Bloqueado: ' + p.unlock.text.toLowerCase() + '.';
+    return;
+  }
+  p.missions.forEach((m, idx) => {
+    const ok = !m.soon && missionUnlocked(p, idx), rec = save.missions[m.id];
+    const b = document.createElement('button');
+    b.className = 'mission' + (ok ? '' : ' locked');
+    b.innerHTML = `<span class="mnum">${idx + 1}</span><span class="minfo"><span class="mtitle"></span><span class="mtype"></span></span>
+      <span class="mstars"></span>`;
+    b.querySelector('.mtitle').textContent = m.title;
+    b.querySelector('.mtype').textContent = m.soon ? 'Em breve' : !ok ? 'Complete a anterior' :
+      (m.type === 'resgate' ? 'RESGATE' : 'ENTREGA') + (rec && rec.best ? ` · melhor ${fmtTime(rec.best)}` : ` · meta ${fmtTime(m.par)}`);
+    b.querySelector('.mstars').innerHTML = [0, 1, 2].map(i => `<i class="${i < starsOf(m) ? 'on' : ''}">★</i>`).join('');
+    if (ok) b.addEventListener('click', () => { sfx.click(); startMission(p, m, true); });
+    else b.disabled = true;
+    list.appendChild(b);
+  });
+}
+
+// ---------- Garagem ----------
+function renderGarage() {
+  $('garCredits').textContent = '₡ ' + save.credits;
+  const box = $('upgrades'); box.innerHTML = '';
+  for (const key of Object.keys(UPGRADES)) {
+    const u = UPGRADES[key], lvl = save.upgrades[key], max = u.costs.length, cost = u.costs[lvl];
+    const eff = key === 'motor'
+      ? `Empuxo +${Math.round(u.thrustPerLevel * 100)}% · massa +${Math.round(u.massPerLevel * 100)}% por nível`
+      : `Limites de pouso +${Math.round(u.limitsPerLevel * 100)}% · amortecimento +${Math.round(u.dampingPerLevel * 100)}% · curso +${Math.round(u.travelPerLevel * 100)}% por nível`;
+    const card = document.createElement('div'); card.className = 'upg';
+    card.innerHTML = `<div class="uhead"><span class="uname"></span><span class="pips">${
+      Array.from({ length: max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span></div>
+      <div class="udesc"></div><div class="ueff"></div><button class="btn primary"></button>`;
+    card.querySelector('.uname').textContent = u.name;
+    card.querySelector('.udesc').textContent = u.desc;
+    card.querySelector('.ueff').textContent = eff;
+    const b = card.querySelector('button');
+    if (lvl >= max) { b.textContent = 'Nível máximo'; b.disabled = true; }
+    else {
+      b.textContent = `Nível ${lvl + 1} · ₡ ${cost}`;
+      b.disabled = save.credits < cost;
+      b.addEventListener('click', () => {
+        if (save.credits < cost) return;
+        save.credits -= cost; save.upgrades[key]++; persist(); sfx.buy(); renderGarage();
+      });
+    }
+    box.appendChild(card);
+  }
+}
+
+// ---------- Opções ----------
+function openModal(id) { $(id).classList.add('on'); }
+function closeModal(id) { $(id).classList.remove('on'); }
+function renderOptions() {
+  const box = $('diffOpts'); box.innerHTML = '';
+  for (const [key, d] of Object.entries(DIFFICULTY)) {
+    const b = document.createElement('button');
+    b.className = 'opt' + (save.difficulty === key ? ' sel' : '');
+    b.innerHTML = '<b></b><span></span>';
+    b.querySelector('b').textContent = d.name; b.querySelector('span').textContent = d.desc;
+    b.addEventListener('click', () => { save.difficulty = key; persist(); sfx.click(); renderOptions();
+      $('btnDiff').textContent = 'Dificuldade: ' + diff().name; });
+    box.appendChild(b);
+  }
+  $('optScheme').textContent = scheme === 'A' ? 'A · Rotação clássica' : 'B · Propulsores direcionais';
+  $('optMusic').textContent = save.music ? 'Ligada' : 'Desligada';
+  $('optSfx').textContent = save.sfx ? 'Ligados' : 'Desligados';
+}
+function openOptions() { renderOptions(); openModal('modalOptions'); }
+function toggleScheme() {
+  scheme = scheme === 'A' ? 'B' : 'A'; save.scheme = scheme; persist();
+  if (mode === 'mission' || mode === 'lab') toast(scheme === 'A' ? 'Esquema A · ◀ ▶ giram, ▲ empurra pelo nariz' : 'Esquema B · nave reta, ▲ sobe, ◀ ▶ de lado', 2);
+  renderOptions();
+}
+$('optScheme').addEventListener('click', toggleScheme);
+$('optMusic').addEventListener('click', () => { save.music = audioPrefs.music = !save.music; persist(); applyAudioPrefs(); renderOptions(); });
+$('optSfx').addEventListener('click', () => { save.sfx = audioPrefs.sfx = !save.sfx; persist(); applyAudioPrefs(); renderOptions(); });
+$('optClose').addEventListener('click', () => closeModal('modalOptions'));
+
+// =====================================================================
+// Rádio
+// =====================================================================
+const radio = { lines: null, i: 0, shown: 0, done: null, timer: 0 };
+function showRadio(lines, done) {
+  if (!lines || !lines.length) { if (done) done(); return; }
+  radio.lines = lines; radio.i = 0; radio.done = done || null;
+  document.body.classList.add('radio-on');
+  radioLine();
+}
+function radioLine() {
+  const [who, text] = radio.lines[radio.i], sp = SPEAKERS[who] || { name: who, role: '', color: '#fff' };
+  $('radioName').textContent = sp.name; $('radioRole').textContent = sp.role;
+  $('radioBox').style.setProperty('--sp', sp.color);
+  radio.text = text; radio.shown = 0;
+  $('radioText').textContent = '';
+  sfx.radio();
+}
+function radioUpdate(dt) {
+  if (!radio.lines || radio.shown >= radio.text.length) return;
+  radio.shown = Math.min(radio.text.length, radio.shown + dt * 55);
+  $('radioText').textContent = radio.text.slice(0, Math.floor(radio.shown));
+}
+function radioAdvance() {
+  if (!radio.lines) return;
+  if (radio.shown < radio.text.length) { radio.shown = radio.text.length; $('radioText').textContent = radio.text; return; }
+  radio.i++;
+  if (radio.i >= radio.lines.length) radioClose(); else radioLine();
+}
+function radioClose() {
+  radio.lines = null; document.body.classList.remove('radio-on');
+  const d = radio.done; radio.done = null; if (d) d();
+}
+$('radioBox').addEventListener('click', radioAdvance);
+$('radioSkip').addEventListener('click', e => { e.stopPropagation(); radioClose(); });
+
+// =====================================================================
+// Mensagens
+// =====================================================================
+let msgTimer = 0, toastTimer = 0;
+function showMsg(big, small, secs, color) {
+  $('msgBig').textContent = big; $('msgSmall').textContent = small || '';
+  $('msgBig').style.color = color || '#ffffff';
+  $('msg').style.opacity = 1; msgTimer = secs || 0;
+}
+function hideMsg() { $('msg').style.opacity = 0; msgTimer = 0; }
+function toast(text, secs = 2) { $('toast').textContent = text; $('toast').style.opacity = text ? 1 : 0; toastTimer = text ? secs : 0; }
+const RATING = ['POUSO PERFEITO', 'POUSO BOM', 'POUSO DURO'], RATING_C = ['#4ef08a', '#ffd36b', '#ff9a4a'];
+
+// =====================================================================
+// Missão
+// =====================================================================
+function startMission(planet, mission, withRadio) {
+  setMode('mission'); show(null); setMusic('mission');
+  M = { planet, mission, passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null,
+    objectives: [], obj: 0, fuel: 0, fuelMax: 0, hull: 0, hullMax: 0 };
+  buildWorld(mission, planet.theme);
+  const padById = id => world.pads.find(p => p.id === id);
+  if (mission.type === 'resgate') M.objectives.push({ kind: 'pickup', pad: padById(mission.pickup) });
+  M.objectives.push({ kind: 'dest', pad: padById(mission.dest) });
+  resetAttempt();
+  const intro = () => showMsg(mission.title.toUpperCase(), mission.hint || objectiveText(), 0);
+  if (withRadio && !save.seen[mission.id]) { save.seen[mission.id] = true; persist(); hideMsg(); showRadio(mission.radio.before, intro); }
+  else intro();
+}
+function resetAttempt() {
+  const d = diff();
+  Object.assign(M, { passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null, obj: 0 });
+  M.fuelMax = M.mission.fuel * d.fuelMul; M.fuel = M.fuelMax;
+  M.hull = M.hullMax = d.hullHits;
+  P = computeParams(); placeShip(); snapCamera();
+  updateObjective();
+}
+function restart() {
+  if (mode === 'mission') { resetAttempt(); showMsg('PRONTO', M.mission.hint || objectiveText(), 0); }
+  else if (mode === 'lab') { P = labParams(); placeShip(); snapCamera(); fuelUsed = 0; showMsg('PRONTO', 'Acione qualquer comando para começar', 0); }
+}
+const curObj = () => M && M.objectives[M.obj];
+function objectiveText() {
+  const o = curObj(); if (!o) return '';
+  const name = o.pad.label || 'plataforma marcada';
+  if (o.kind === 'pickup') return `Busque ${M.mission.passenger}: pouse em ${name}`;
+  return M.passenger ? `Leve ${M.mission.passenger} até ${name}` : `Entregue em ${name}`;
+}
+function updateObjective() { $('obj').textContent = M && !M.finished ? objectiveText() : ''; }
+
+function missionStep(dt) {
+  if (M.timing) M.time += dt;
+  // combustível
+  if (isFinite(M.fuelMax) && shipState !== 'crashed') {
+    const before = M.fuel;
+    M.fuel -= ((ship.main ? CONFIG.fuelRate : 0) + (ship.latL || ship.latR ? CONFIG.lateralFuelRate : 0)) * dt;
+    if (M.fuel <= 0) { M.fuel = 0; if (before > 0) toast('Sem combustível!', 2.5); }
+  }
+  // embarque
+  const o = curObj();
+  if (M.boarding != null && o && shipState === 'landed' && landedPad === o.pad) {
+    M.boarding += dt;
+    if (M.boarding >= CONFIG.boardTime) {
+      M.boarding = null; M.passenger = true; M.obj++; sfx.board();
+      showMsg(`${M.mission.passenger.toUpperCase()} A BORDO`, objectiveText(), 2.2, '#4ef08a');
+      updateObjective();
+    }
+  }
+}
+
+hooks.onStart = () => { if (mode === 'mission') M.timing = true; hideMsg(); };
+hooks.onCrash = reason => {
+  if (M) M.timing = false;
+  shake = 1; sfx.explosion();
+  showMsg('EXPLODIU', reason + ' — R, espaço ou toque para tentar de novo', 0, '#ff5a5a');
+};
+hooks.absorbHit = speed => {
+  if (mode !== 'mission') return false;
+  if (invuln > 0) return true;
+  if (M.hull > 0 && speed <= CONFIG.lightHitSpeed) {
+    M.hull--; invuln = 0.8; shake = 0.45; sfx.bump();
+    toast(M.hull ? `Casco danificado · aguenta mais ${M.hull} batida` : 'Casco no limite · a próxima batida explode', 2.5);
+    return true;
+  }
+  return false;
+};
+hooks.onTakeoff = pad => {
+  if (mode === 'mission' && M.boarding != null) { M.boarding = null; M.qs.pop(); toast('Embarque interrompido: fique parado na plataforma', 2.5); }
+};
+hooks.onLand = (pad, q, st, quiet) => {
+  const ratingMsg = () => showMsg(RATING[q], `toque: vert ${st.vy.toFixed(1)} m/s · horiz ${st.vx.toFixed(1)} m/s · ${st.ang.toFixed(0)}°`, 2, RATING_C[q]);
+  if (mode === 'lab') { if (!quiet) { ratingMsg(); sfx.land(q); } return; }
+  if (M.finished) return;
+  if (isFinite(M.fuelMax) && M.fuel < M.fuelMax - 0.5) { M.fuel = M.fuelMax; sfx.refuel(); toast('Tanque cheio', 1.5); }
+  const o = curObj();
+  if (o && o.pad === pad) {
+    M.qs.push(q); sfx.land(q);
+    if (o.kind === 'pickup') { M.boarding = 0; showMsg(RATING[q], 'Embarcando... fique parado', 2, RATING_C[q]); }
+    else finishMission();
+  } else if (!quiet) { ratingMsg(); sfx.land(q); }
+};
+
+function finishMission() {
+  M.finished = true; M.timing = false; updateObjective();
+  stingVictory();
+  const m = M.mission, d = diff();
+  const smooth = M.qs.every(q => q <= 1);
+  const stars = 1 + (smooth ? 1 : 0) + (smooth && M.time <= m.par ? 1 : 0);
+  const prev = save.missions[m.id] || { done: false, stars: 0, best: 0 };
+  const lines = [];
+  let pay;
+  if (!prev.done) { pay = m.base + m.starBonus * stars; lines.push(['Pagamento da missão', m.base], [`Bônus ${stars} ★`, m.starBonus * stars]); }
+  else {
+    const extra = Math.max(0, stars - prev.stars), rep = Math.round(m.base * REPLAY_BASE_FRACTION);
+    pay = m.starBonus * extra + rep;
+    lines.push(['Repetição (20% da base)', rep]); if (extra) lines.push([`Estrelas novas (${extra})`, m.starBonus * extra]);
+  }
+  const total = Math.round(pay * d.creditMul);
+  if (d.creditMul !== 1) lines.push([`${d.name} ×${d.creditMul}`, total - pay]);
+  const wasComplete = planetComplete(M.planet);
+  save.missions[m.id] = { done: true, stars: Math.max(prev.stars, stars), best: prev.best ? Math.min(prev.best, M.time) : M.time };
+  save.credits += total; persist();
+  const unlocked = !wasComplete && planetComplete(M.planet) ? PLANETS.filter(p => p.unlock && p.unlock.planet === M.planet.id) : [];
+  const result = { stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
+  showMsg('MISSÃO CUMPRIDA', '', 0, '#4ef08a');
+  const afterRadio = !save.seen[m.id + ':after'];
+  setTimeout(() => {
+    if (mode !== 'mission') return;
+    hideMsg();
+    if (afterRadio) { save.seen[m.id + ':after'] = true; persist(); showRadio(m.radio.after, () => showResult(result)); }
+    else showResult(result);
+  }, 1400);
+}
+
+// ---------- Resultado ----------
+function showResult(r) {
+  setMode('result'); show('scrResult'); setMusic('map');
+  $('resTitle').textContent = M.mission.title;
+  const crit = ['Pousou', 'Pouso suave', `Tempo ≤ ${fmtTime(r.par)}`];
+  $('resStars').innerHTML = crit.map((c, i) => `<div class="rstar ${i < r.stars ? 'on' : ''}" style="--d:${0.25 + i * 0.35}s"><i>★</i><span></span></div>`).join('');
+  [...$('resStars').children].forEach((el, i) => el.querySelector('span').textContent = crit[i]);
+  for (let i = 0; i < r.stars; i++) setTimeout(() => sfx.star(i), (250 + i * 350));
+  $('resStats').innerHTML = '';
+  const addStat = (k, v) => { const d = document.createElement('div'); d.innerHTML = '<span></span><b></b>';
+    d.firstChild.textContent = k; d.lastChild.textContent = v; $('resStats').appendChild(d); };
+  addStat('Tempo', fmtTime(r.time) + (r.newBest ? ' · recorde' : ''));
+  addStat('Meta', fmtTime(r.par));
+  addStat('Pouso', r.qs.map(q => ['perfeito', 'bom', 'duro'][q]).join(' + '));
+  const cb = $('resCredits'); cb.innerHTML = '';
+  for (const [k, v] of r.lines) { const d = document.createElement('div'); d.innerHTML = '<span></span><b></b>';
+    d.firstChild.textContent = k; d.lastChild.textContent = '+₡ ' + v; cb.appendChild(d); }
+  const tot = document.createElement('div'); tot.className = 'tot'; tot.innerHTML = '<span>Total</span><b>+₡ 0</b>'; cb.appendChild(tot);
+  let shown = 0; const step = Math.max(1, Math.round(r.total / 25));
+  const iv = setInterval(() => { shown = Math.min(r.total, shown + step); tot.lastChild.textContent = '+₡ ' + shown; if (shown % (step * 3) === 0) sfx.credit();
+    if (shown >= r.total) clearInterval(iv); }, 40);
+  $('resUnlock').textContent = r.unlocked.length ? r.unlocked.map(p => p.name).join(', ') + ' desbloqueado!' : '';
+  if (r.unlocked.length) mapPlanet = r.unlocked[0].id;
+}
+$('resAgain').addEventListener('click', () => { sfx.click(); startMission(M.planet, M.mission, false); });
+$('resNext').addEventListener('click', () => { sfx.click(); goMap(); });
+
+// =====================================================================
+// Laboratório
+// =====================================================================
+let fuelUsed = 0;
+function startLab() {
+  setMode('lab'); show(null); setMusic(null); M = null;
+  buildWorld(labWorldDef(), LAB_THEME);
+  restart();
+}
+
+// =====================================================================
+// Pausa
+// =====================================================================
+function pause(on) {
+  if (mode !== 'mission' || (M && M.finished)) return;
+  paused = on; on ? openModal('modalPause') : closeModal('modalPause');
+}
+$('btnPause').addEventListener('click', e => { e.currentTarget.blur(); pause(true); });
+$('pContinue').addEventListener('click', () => pause(false));
+$('pRestart').addEventListener('click', () => { pause(false); restart(); });
+$('pOptions').addEventListener('click', openOptions);
+$('pMap').addEventListener('click', () => { pause(false); goMap(); });
+
+// =====================================================================
+// Entrada
+// =====================================================================
+const keys = new Set(), touchHeld = { up: false, left: false, right: false };
+const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+const NONE = { up: false, left: false, right: false };
+function gameInput() {
+  if (radio.lines || paused || (M && M.finished && mode === 'mission')) return NONE;
+  const i = { up: keys.has('up') || touchHeld.up, left: keys.has('left') || touchHeld.left, right: keys.has('right') || touchHeld.right };
+  if (mode === 'mission' && M.fuel <= 0) { i.up = false; if (scheme === 'B') i.left = i.right = false; }
+  return i;
+}
+const playing = () => mode === 'mission' || mode === 'lab';
+
+addEventListener('keydown', e => {
+  ensureAudio();
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'INPUT' && KEYMAP[e.code]) ae.blur();
+  if (radio.lines) {
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) radioAdvance(); }
+    else if (e.code === 'Escape') radioClose();
+    return;
+  }
+  if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); if (playing()) e.preventDefault(); return; }
+  if (e.repeat) return;
+  if (e.code === 'Escape') {
+    if ($('modalOptions').classList.contains('on')) closeModal('modalOptions');
+    else if (mode === 'mission') pause(!paused);
+    return;
+  }
+  if (e.code === 'KeyC') toggleScheme();
+  if (!playing()) return;
+  if (e.code === 'KeyP') pause(!paused);
+  else if (e.code === 'KeyT' && mode === 'lab') $('panel').classList.toggle('open');
+  else if (e.code === 'KeyR' && !paused && !(M && M.finished)) restart();
+  else if (e.code === 'Space') { e.preventDefault(); if (shipState === 'crashed' && !paused) restart(); }
+});
+addEventListener('keyup', e => { if (KEYMAP[e.code]) keys.delete(KEYMAP[e.code]); });
+addEventListener('blur', () => { keys.clear(); touchHeld.up = touchHeld.left = touchHeld.right = false; });
+
+function bindPad(id, name) {
+  const el = $(id), ids = new Set();
+  const sync = () => { touchHeld[name] = ids.size > 0; el.classList.toggle('on', ids.size > 0); };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); ensureAudio();
+    if (shipState === 'crashed' && playing() && !paused) restart();
+    ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (_) {} sync();
+  });
+  const up = e => { ids.delete(e.pointerId); sync(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+bindPad('bLeft', 'left'); bindPad('bRight', 'right'); bindPad('bUp', 'up');
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (e.pointerType !== 'mouse') document.body.classList.add('touch');
+  if (shipState === 'crashed' && playing() && !paused) restart();
+});
+document.addEventListener('pointerdown', () => ensureAudio(), { capture: true });
+if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// Botões das telas
+$('btnPlay').addEventListener('click', () => { ensureAudio(); sfx.click(); goMap(); });
+$('btnDiff').addEventListener('click', () => { ensureAudio(); sfx.click(); openOptions(); });
+$('btnLab').addEventListener('click', () => { ensureAudio(); sfx.click(); startLab(); });
+$('mapGarage').addEventListener('click', () => { sfx.click(); goGarage(); });
+$('mapOptions').addEventListener('click', () => { sfx.click(); openOptions(); });
+$('mapBack').addEventListener('click', () => { sfx.click(); goTitle(); });
+$('garBack').addEventListener('click', () => { sfx.click(); goMap(); });
+$('btnScheme').addEventListener('click', e => { e.currentTarget.blur(); toggleScheme(); });
+$('btnPanel').addEventListener('click', e => { e.currentTarget.blur(); $('panel').classList.toggle('open'); });
+$('btnExitLab').addEventListener('click', e => { e.currentTarget.blur(); goTitle(); });
+
+// =====================================================================
+// Painel de ajuste (Laboratório)
+// =====================================================================
+const sliderEls = {};
+function buildPanel() {
+  const box = $('sliders');
+  for (const d of TUNABLES) {
+    if (d[0] === 'sec') { const s = document.createElement('div'); s.className = 'sec'; s.textContent = d[1]; box.appendChild(s); continue; }
+    const [key, label, min, max, stepv, unit] = d;
+    const wrap = document.createElement('div'); wrap.className = 'sl';
+    wrap.innerHTML = `<div class="lab"><span>${label}</span><span class="val"></span></div>`;
+    const inpEl = document.createElement('input');
+    Object.assign(inpEl, { type: 'range', min, max, step: stepv });
+    const valEl = wrap.querySelector('.val');
+    const dec = String(stepv).includes('.') ? String(stepv).split('.')[1].length : 0;
+    const showV = () => valEl.textContent = (+CONFIG[key]).toFixed(dec) + ' ' + unit;
+    inpEl.addEventListener('input', () => { CONFIG[key] = +inpEl.value; showV(); });
+    inpEl.addEventListener('change', () => inpEl.blur());
+    wrap.appendChild(inpEl); box.appendChild(wrap);
+    sliderEls[key] = { inpEl, showV };
+  }
+  syncSliders();
+}
+function syncSliders() { for (const k in sliderEls) { sliderEls[k].inpEl.value = CONFIG[k]; sliderEls[k].showV(); } }
+function configText() {
+  const lines = Object.entries(CONFIG).map(([k, v]) => `  ${k}: ${typeof v === 'number' ? +v.toFixed(4) : JSON.stringify(v)},`);
+  return 'const CONFIG = {\n' + lines.join('\n') + '\n};';
+}
+$('btnCopy').addEventListener('click', async e => {
+  e.currentTarget.blur();
+  const txt = configText();
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch (_) {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (_) {} ta.remove();
+  }
+  $('copied').textContent = ok ? 'Copiado! Cole em config.js.' : 'Não foi possível copiar — veja o console.';
+  if (!ok) console.log(txt);
+  setTimeout(() => $('copied').textContent = '', 2500);
+});
+$('btnReset').addEventListener('click', e => {
+  e.currentTarget.blur();
+  Object.assign(CONFIG, DEFAULTS); syncSliders();
+  $('copied').textContent = 'Valores padrão restaurados.';
+  setTimeout(() => $('copied').textContent = '', 2000);
+});
+
+// =====================================================================
+// HUD
+// =====================================================================
+const hud = { vy: $('hVy'), vx: $('hVx'), ang: $('hAng'), time: $('hTime'), fuel: $('hFuelBar'), fuelTxt: $('hFuelTxt'), hull: $('hHull'), lab: $('hLab') };
+function updateHUD() {
+  const ppm = CONFIG.pxPerMeter;
+  const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = ship.a * 180 / Math.PI;
+  hud.vy.textContent = (vy > 0.05 ? '↓ ' : vy < -0.05 ? '↑ ' : '  ') + Math.abs(vy).toFixed(1) + ' m/s';
+  hud.vy.className = vy <= P.limVy ? 'ok' : 'bad';
+  hud.vx.textContent = (vx > 0.05 ? '→ ' : vx < -0.05 ? '← ' : '  ') + Math.abs(vx).toFixed(1) + ' m/s';
+  hud.vx.className = Math.abs(vx) <= P.limVx ? 'ok' : 'bad';
+  hud.ang.textContent = ang.toFixed(0) + '°';
+  hud.ang.className = Math.abs(ang) <= P.limAng ? 'ok' : 'bad';
+  if (mode === 'mission') {
+    hud.time.textContent = fmtTime(M.time) + ' / ' + fmtTime(M.mission.par);
+    hud.time.className = M.time <= M.mission.par ? '' : 'over';
+    if (isFinite(M.fuelMax)) {
+      const f = M.fuel / M.fuelMax;
+      hud.fuel.style.width = (f * 100).toFixed(1) + '%'; hud.fuel.className = f < 0.2 ? 'low' : '';
+      hud.fuelTxt.textContent = '';
+    } else { hud.fuel.style.width = '100%'; hud.fuel.className = ''; hud.fuelTxt.textContent = '∞'; }
+    hud.hull.textContent = M.hullMax ? 'Casco ' + '●'.repeat(M.hull) + '○'.repeat(M.hullMax - M.hull) : '';
+  } else {
+    hud.lab.textContent = `Esquema ${scheme === 'A' ? 'A · Rotação' : 'B · Direcional'} · combustível usado ${fuelUsed.toFixed(1)}`;
+  }
+}
+
+// =====================================================================
+// Loop principal: passo fixo + render interpolado
+// =====================================================================
+let lastT = performance.now(), acc = 0;
+function frame(now) {
+  const dt = CONFIG.physicsHz > 0 ? 1 / CONFIG.physicsHz : 1 / 60;
+  let ft = (now - lastT) / 1000; lastT = now;
+  if (ft > 0.25) ft = 0.25;
+  if (msgTimer > 0) { msgTimer -= ft; if (msgTimer <= 0) hideMsg(); }
+  if (toastTimer > 0) { toastTimer -= ft; if (toastTimer <= 0) toast(''); }
+  radioUpdate(ft);
+
+  if (playing()) {
+    if (!paused) {
+      acc += ft;
+      while (acc >= dt) {
+        P = computeParams();
+        physStep(dt, gameInput());
+        if (mode === 'mission') missionStep(dt);
+        else if (ship.main || ship.latL || ship.latR) fuelUsed += ((ship.main ? CONFIG.fuelRate : 0) + (ship.latL || ship.latR ? CONFIG.lateralFuelRate : 0)) * dt;
+        acc -= dt;
+      }
+    }
+    const alpha = paused ? 1 : acc / dt;
+    updateCamera(ft, lerp(ship.px, ship.x, alpha), lerp(ship.py, ship.y, alpha));
+    const o = mode === 'mission' && !M.finished ? curObj() : null;
+    render(alpha, { target: o ? o.pad : null, targetLabel: o ? (o.kind === 'pickup' ? 'PASSAGEIRO' : 'DESTINO') : '',
+      boarding: M && M.boarding != null ? M.boarding / CONFIG.boardTime : null, passenger: M && M.passenger });
+    updateHUD();
+    updateEngineAudio(!paused);
+  } else {
+    acc = 0;
+    renderMenuBg(now / 1000);
+    updateEngineAudio(false);
+  }
+  requestAnimationFrame(frame);
+}
+
+buildPanel();
+resize();
+P = labParams();
+buildWorld(labWorldDef(), LAB_THEME);
+goTitle();
+window.game = { CONFIG, ship, world, save, get state() { return shipState; }, set state(v) { shipState = v; },
+  get mode() { return mode; }, get M() { return M; }, startMission, physStep, restart, goMap, PLANETS,
+  tick(dt, i) { P = computeParams(); physStep(dt, i); if (mode === 'mission') missionStep(dt); } };
+requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });

@@ -3,38 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Protótipo de voo</title>
+<title>Rota Estelar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap">
 <style>
+  :root { --amber: #ffd36b; --ink: #dfe6f3; --dim: #8a93a8; --panel: rgba(10,14,28,.92); --line: #39425e;
+    --head: "Chakra Petch", system-ui, sans-serif; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #05060c; overflow: hidden;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #dfe6f3;
-    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  html, body { margin: 0; height: 100%; background: #05060c; overflow: hidden; color: var(--ink);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; }
+  .btn { font-family: var(--head); font-weight: 700; letter-spacing: .5px; background: rgba(24,30,50,.9); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; cursor: pointer; min-height: 46px; touch-action: manipulation; }
+  .btn:hover:not(:disabled) { border-color: #6b78a8; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn.primary { background: var(--amber); color: #1a1406; border-color: var(--amber); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.small { min-height: 40px; padding: 8px 12px; font-size: 14px; }
 
+  /* --------- visibilidade por modo --------- */
+  .play-only, .lab-only, .mis-only { display: none !important; }
+  body[data-mode=mission] .play-only, body[data-mode=lab] .play-only { display: flex !important; }
+  body[data-mode=lab] .lab-only { display: inline-flex !important; }
+  body[data-mode=mission] .mis-only { display: flex !important; }
+  body.radio-on #touch { display: none !important; }
+
+  /* --------- HUD --------- */
   #hud { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left));
-    font-size: 14px; line-height: 1.5; background: rgba(5,8,18,.55); padding: 8px 12px; border-radius: 8px;
-    pointer-events: none; min-width: 190px; }
+    flex-direction: column; gap: 1px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
+    background: rgba(5,8,18,.6); padding: 8px 12px; border-radius: 8px; pointer-events: none; min-width: 200px; }
+  #hud .row { display: flex; justify-content: space-between; gap: 10px; }
+  #hud .k { color: var(--dim); }
   #hud .ok { color: #4ef08a; } #hud .bad { color: #ff5a5a; }
-  #hud .dim { color: #8a93a8; }
-  #hud b { font-weight: 600; display: inline-block; min-width: 70px; text-align: right; }
+  #hud b { font-weight: 600; }
+  #hTime.over { color: #ff9a4a; }
+  .fuel { position: relative; height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; flex: 1; max-width: 100px; }
+  #hFuelBar { position: absolute; inset: 0 auto 0 0; background: #6bc4ff; border-radius: 4px; }
+  #hFuelBar.low { background: #ff5a5a; }
+  #hFuelTxt { position: absolute; right: 4px; top: -5px; font-size: 13px; color: #fff; }
+  #hHull { color: #ff9a8a; }
+  #hHull:empty, #hLab:empty { display: none !important; }
 
-  #topbtns { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
-    display: flex; gap: 8px; z-index: 5; }
-  .tbtn { background: rgba(20,26,44,.8); color: #dfe6f3; border: 1px solid #39425e; border-radius: 8px;
-    font: inherit; font-size: 15px; padding: 10px 14px; cursor: pointer; touch-action: manipulation; }
-  .tbtn:active { background: #2c3656; }
+  #obj { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    font-family: var(--head); font-weight: 700; color: var(--amber); font-size: 15px;
+    background: rgba(5,8,18,.6); padding: 6px 14px; border-radius: 8px; pointer-events: none; white-space: nowrap; max-width: 44vw;
+    overflow: hidden; text-overflow: ellipsis; }
+  #obj:empty { display: none !important; }
+  #toast { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 14px;
+    background: rgba(5,8,18,.75); padding: 6px 12px; border-radius: 8px; pointer-events: none; opacity: 0; transition: opacity .2s;
+    text-align: center; max-width: 90vw; z-index: 6; }
 
-  #msg { position: fixed; left: 0; right: 0; top: 16%; text-align: center; pointer-events: none;
-    transition: opacity .25s; opacity: 0; }
-  #msg .big { font-size: clamp(26px, 6vw, 54px); font-weight: 700; letter-spacing: 2px; text-shadow: 0 0 18px rgba(0,0,0,.8); }
-  #msg .small { font-size: clamp(13px, 2.4vw, 18px); margin-top: 8px; color: #c5cde0; text-shadow: 0 0 8px #000; }
-
-  #help { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center;
+  #topbtns { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); gap: 8px; z-index: 5; }
+  #msg { position: fixed; left: 0; right: 0; top: 18%; text-align: center; pointer-events: none; transition: opacity .25s; opacity: 0; padding: 0 16px; }
+  #msgBig { font-family: var(--head); font-size: clamp(26px, 6vw, 52px); font-weight: 700; letter-spacing: 2px; text-shadow: 0 0 18px rgba(0,0,0,.8); }
+  #msgSmall { font-size: clamp(14px, 2.4vw, 18px); margin-top: 6px; color: #c5cde0; text-shadow: 0 0 8px #000; }
+  #help { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)); left: 0; right: 0; justify-content: center;
     font-size: 12px; color: #7d869c; pointer-events: none; }
+  body.touch #help { display: none !important; }
 
-  #touch { position: fixed; inset: auto 0 0 0; height: 0; display: none; }
-  body.touch #touch { display: block; }
-  body.touch #help { display: none; }
+  #touch { position: fixed; inset: auto 0 0 0; height: 0; }
+  body:not(.touch) #touch { display: none !important; }
   .pad { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); width: 88px; height: 88px; border-radius: 50%;
     background: rgba(40,52,86,.45); border: 2px solid rgba(150,170,220,.35); color: rgba(225,232,250,.85);
     font-size: 34px; display: flex; align-items: center; justify-content: center; touch-action: none; z-index: 4; }
@@ -43,43 +73,133 @@
   #bRight { left: calc(122px + env(safe-area-inset-left)); }
   #bUp    { right: calc(18px + env(safe-area-inset-right)); width: 108px; height: 108px; font-size: 40px; }
 
+  /* --------- painel de ajuste --------- */
   #panel { position: fixed; top: calc(62px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
     width: min(320px, calc(100vw - 20px)); max-height: calc(100% - 80px); overflow-y: auto;
-    background: rgba(10,14,28,.92); border: 1px solid #39425e; border-radius: 10px; padding: 12px 14px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
     display: none; z-index: 6; font-size: 13px; touch-action: pan-y; }
-  #panel.open { display: block; }
+  body[data-mode=lab] #panel.open { display: block; }
   body.touch #panel { max-height: calc(100% - 200px); min-height: 160px; }
-  #panel h3 { margin: 0 0 8px; font-size: 14px; color: #9fb3ff; }
-  #panel .sec { margin: 12px 0 4px; color: #8a93a8; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
-  .sl { margin: 6px 0 10px; }
-  .sl .lab { display: flex; justify-content: space-between; }
-  .sl .val { color: #ffd36b; }
+  #panel h3 { margin: 0 0 8px; font: 700 15px var(--head); color: #9fb3ff; }
+  #panel .sec { margin: 12px 0 4px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .sl { margin: 6px 0 10px; } .sl .lab { display: flex; justify-content: space-between; } .sl .val { color: var(--amber); }
   .sl input { width: 100%; margin: 4px 0 0; accent-color: #7d9bff; height: 26px; }
-  #panel .row { display: flex; gap: 8px; margin-top: 10px; }
-  #panel .row .tbtn { flex: 1; font-size: 13px; padding: 9px 6px; }
-  #copied { color: #4ef08a; font-size: 12px; height: 14px; margin-top: 6px; text-align: center; }
+  #panel .row { display: flex; gap: 8px; margin-top: 10px; } #panel .row .btn { flex: 1; font-size: 13px; padding: 9px 6px; }
+  #copied { color: #4ef08a; font-size: 12px; min-height: 14px; margin-top: 6px; text-align: center; }
+
+  /* --------- telas --------- */
+  .screen { position: fixed; inset: 0; display: none; overflow-y: auto; z-index: 10;
+    padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+  .screen.on { display: flex; }
+  h1, h2 { font-family: var(--head); margin: 0; letter-spacing: 1px; }
+
+  #scrTitle { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px;
+    background: radial-gradient(ellipse at 50% 120%, rgba(224,128,90,.35), transparent 60%); }
+  #scrTitle h1 { font-size: clamp(44px, 11vw, 96px); line-height: .95; color: #fff; text-shadow: 0 0 30px rgba(255,180,120,.35); }
+  #scrTitle .sub { color: #c9b8a8; font-size: 16px; margin-bottom: 18px; }
+  #scrTitle .menu { display: flex; flex-direction: column; gap: 10px; width: min(300px, 80vw); }
+  #scrTitle .menu .btn { font-size: 18px; }
+  .orbit-ship { width: 56px; height: 56px; margin-bottom: 4px; }
+
+  .bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%; }
+  .bar h2 { font-size: 22px; flex: 1; min-width: 140px; }
+  .chip { font-family: var(--head); font-weight: 700; background: rgba(5,8,18,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+  .chip.cr { color: var(--amber); }
+
+  #scrMap { flex-direction: column; gap: 14px; background: rgba(3,5,12,.35); }
+  .mapbody { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  #planets { display: flex; gap: 14px; flex-wrap: wrap; }
+  .planet { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 150px; padding: 14px 8px; cursor: pointer;
+    background: rgba(10,14,28,.55); border: 2px solid transparent; border-radius: 14px; }
+  .planet.sel { border-color: var(--amber); background: rgba(30,26,14,.6); }
+  .planet .orb { width: 84px; height: 84px; border-radius: 50%;
+    background: radial-gradient(circle at 32% 30%, var(--c1), var(--c2) 70%, #000 120%); box-shadow: 0 0 24px rgba(255,255,255,.12); }
+  .planet.locked .orb { filter: grayscale(1) brightness(.45); }
+  .pname { font-family: var(--head); font-weight: 700; font-size: 15px; }
+  .psub { font-size: 12px; color: var(--dim); text-align: center; }
+  .mpanel { flex: 1; min-width: min(100%, 300px); background: rgba(10,14,28,.7); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .mpanel h3 { margin: 0; font: 700 20px var(--head); } .mpanel .blurb { color: var(--dim); margin: 2px 0 10px; font-size: 14px; }
+  #missions { display: flex; flex-direction: column; gap: 8px; }
+  .mission { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; min-height: 58px; cursor: pointer;
+    background: rgba(24,30,50,.85); border: 1px solid var(--line); border-radius: 10px; }
+  .mission:hover:not(:disabled) { border-color: var(--amber); }
+  .mission.locked { opacity: .5; cursor: default; }
+  .mnum { font: 700 20px var(--head); color: var(--amber); width: 24px; text-align: center; }
+  .minfo { flex: 1; display: flex; flex-direction: column; } .mtitle { font-weight: 600; font-size: 16px; } .mtype { font-size: 12px; color: var(--dim); }
+  .mstars i, .rstar i { font-style: normal; color: #3a4058; font-size: 20px; } .mstars i.on { color: var(--amber); }
+  .mlocked { color: var(--dim); padding: 10px 0; }
+
+  #scrGarage { flex-direction: column; gap: 14px; background: rgba(3,5,12,.5); }
+  #upgrades { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+  .upg { background: rgba(10,14,28,.8); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .uhead { display: flex; justify-content: space-between; align-items: center; } .uname { font: 700 20px var(--head); }
+  .pips { display: flex; gap: 5px; } .pips i { width: 18px; height: 8px; border-radius: 3px; background: #2a3048; } .pips i.on { background: var(--amber); }
+  .udesc { color: #c5cde0; } .ueff { color: var(--dim); font-size: 13px; }
+
+  #scrResult { flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(3,5,12,.6); text-align: center; }
+  #scrResult .kicker { font: 700 14px var(--head); color: #4ef08a; letter-spacing: 2px; }
+  #resTitle { font-size: clamp(26px, 6vw, 40px); }
+  #resStars { display: flex; gap: clamp(10px, 4vw, 30px); }
+  .rstar { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 96px; }
+  .rstar i { font-size: 54px; line-height: 1; }
+  .rstar.on i { color: var(--amber); animation: pop .45s cubic-bezier(.2,1.6,.4,1) both; animation-delay: var(--d); text-shadow: 0 0 18px rgba(255,211,107,.6); }
+  .rstar span { font-size: 12px; color: var(--dim); }
+  @keyframes pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .kv { width: min(360px, 90vw); display: flex; flex-direction: column; gap: 3px; }
+  .kv div { display: flex; justify-content: space-between; gap: 10px; } .kv span { color: var(--dim); }
+  #resCredits b { color: var(--amber); } #resCredits .tot { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; font-size: 18px; }
+  #resUnlock { color: #4ef08a; font: 700 16px var(--head); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+  /* --------- modais --------- */
+  .modal { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 16px; }
+  .modal.on { display: flex; }
+  .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(440px, 100%);
+    max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .mbox h2 { font-size: 22px; }
+  .opt { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; cursor: pointer;
+    background: rgba(24,30,50,.85); border: 2px solid transparent; }
+  .opt.sel { border-color: var(--amber); } .opt b { font-family: var(--head); } .opt span { font-size: 13px; color: var(--dim); }
+  .orow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .lbl { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
+
+  /* --------- rádio --------- */
+  #radio { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: none; justify-content: center; z-index: 40; padding: 0 12px; }
+  body.radio-on #radio { display: flex; }
+  #radioBox { --sp: #fff; width: min(620px, 100%); background: rgba(8,12,24,.95); border: 1px solid var(--line); border-left: 5px solid var(--sp);
+    border-radius: 12px; padding: 12px 14px 10px; cursor: pointer; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .rhead { display: flex; align-items: baseline; gap: 8px; } #radioName { font: 700 16px var(--head); color: var(--sp); }
+  #radioRole { font-size: 12px; color: var(--dim); }
+  #radioText { font-size: 17px; line-height: 1.4; min-height: 2.8em; margin-top: 4px; }
+  .rfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 12px; color: var(--dim); }
+  #radioSkip { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+  @media (max-height: 460px) { #radioText { font-size: 15px; min-height: 2.6em; } .planet { width: 120px; padding: 8px; } .planet .orb { width: 60px; height: 60px; } }
 </style>
 </head>
-<body>
+<body data-mode="title">
 <canvas id="c"></canvas>
 
-<div id="hud">
-  <div><span class="dim">Vel. vertical </span><b id="hVy">0.0</b></div>
-  <div><span class="dim">Vel. horizont.</span><b id="hVx">0.0</b></div>
-  <div><span class="dim">Ângulo       </span><b id="hAng">0°</b></div>
-  <div class="dim" style="margin-top:4px">Esquema: <span id="hScheme" style="color:#dfe6f3"></span></div>
-  <div class="dim">Combustível usado: <span id="hFuel" style="color:#dfe6f3">0.0</span></div>
+<!-- HUD de voo -->
+<div id="hud" class="play-only">
+  <div class="row"><span class="k">Vel. vertical</span><b id="hVy">0.0</b></div>
+  <div class="row"><span class="k">Vel. horizontal</span><b id="hVx">0.0</b></div>
+  <div class="row"><span class="k">Ângulo</span><b id="hAng">0°</b></div>
+  <div class="row mis-only"><span class="k">Tempo</span><b id="hTime"></b></div>
+  <div class="row mis-only" style="align-items:center"><span class="k">Combustível</span><div class="fuel"><div id="hFuelBar"></div><span id="hFuelTxt"></span></div></div>
+  <div id="hHull" class="mis-only"></div>
+  <div id="hLab" class="k lab-only"></div>
 </div>
-
-<div id="topbtns">
-  <button class="tbtn" id="btnScheme">C · Esquema</button>
-  <button class="tbtn" id="btnPanel">⚙</button>
+<div id="obj" class="play-only"></div>
+<div id="toast"></div>
+<div id="topbtns" class="play-only">
+  <button class="btn small lab-only" id="btnScheme">C · Esquema</button>
+  <button class="btn small lab-only" id="btnPanel">⚙ Ajustes</button>
+  <button class="btn small lab-only" id="btnExitLab">Sair</button>
+  <button class="btn small mis-only" id="btnPause" aria-label="Pausa">❚❚</button>
 </div>
-
-<div id="msg"><div class="big" id="msgBig"></div><div class="small" id="msgSmall"></div></div>
-<div id="help">Setas / WASD: voar · C: esquema de controle · T: ajustes · R: recomeçar</div>
-
-<div id="touch">
+<div id="msg"><div id="msgBig"></div><div id="msgSmall"></div></div>
+<div id="help" class="play-only">Setas / WASD: voar · C: esquema · R: recomeçar · Esc: pausa<span class="lab-only">&nbsp;· T: ajustes</span></div>
+<div id="touch" class="play-only">
   <div class="pad" id="bLeft">◀</div>
   <div class="pad" id="bRight">▶</div>
   <div class="pad" id="bUp">▲</div>
@@ -88,773 +208,88 @@
 <div id="panel">
   <h3>Ajuste de voo</h3>
   <div id="sliders"></div>
-  <div class="row">
-    <button class="tbtn" id="btnCopy">Copiar valores</button>
-    <button class="tbtn" id="btnReset">Restaurar padrão</button>
-  </div>
+  <div class="row"><button class="btn" id="btnCopy">Copiar valores</button><button class="btn" id="btnReset">Restaurar padrão</button></div>
   <div id="copied"></div>
 </div>
 
-<script>
-'use strict';
-
-// =====================================================================
-// CONFIG — todas as constantes de jogo. Unidades: metros (1 m = pxPerMeter px).
-// O botão "Copiar valores" gera este objeto com os valores atuais.
-// =====================================================================
-const CONFIG = {
-  // Física
-  gravity: 6.0,            // m/s² para baixo
-  thrust: 14.0,            // m/s² — propulsor principal
-  lateralThrust: 5.0,      // m/s² — empuxo lateral (esquema B)
-  rotationSpeed: 200,      // °/s — velocidade máxima de giro (esquema A)
-  angularInertia: 0.12,    // s — tempo para o giro responder (0 = instantâneo)
-  autoLevelSpeed: 6.0,     // 1/s — rapidez com que o esquema B endireita a nave
-  momentInertia: 0.9,      // m² — inércia de giro do corpo (por unidade de massa)
-
-  // Amortecedores (cada perna é uma mola-amortecedor)
-  suspensionK: 25,         // 1/s² — rigidez da mola (aceleração por metro comprimido)
-  suspensionC: 4,          // 1/s  — amortecimento (aceleração por m/s de compressão)
-  legTravel: 0.6,          // m — curso da perna antes do batente
-  legFriction: 0.8,        // atrito do pé com o chão
-  settleSpeed: 0.3,        // m/s — abaixo disso a nave conta como parada
-  settleTime: 0.4,         // s — tempo parada nas duas pernas para validar o pouso
-
-  // Limites de pouso
-  landMaxVy: 2.5,          // m/s vertical
-  landMaxVx: 1.5,          // m/s horizontal
-  landMaxAngle: 10,        // graus
-  ratingPerfect: 0.35,     // fração do limite abaixo da qual o pouso é PERFEITO
-  ratingGood: 0.7,         // ... abaixo da qual é BOM (acima: DURO)
-
-  // Mundo / simulação
-  physicsHz: 60,
-  pxPerMeter: 10,
-  worldWidth: 2600,        // px (~2 telas)
-  worldHeight: 1000,       // px
-  terrainSeed: 7,
-
-  // Câmera
-  viewHeight: 600,         // px de mundo visíveis na vertical
-  minZoom: 0.8,            // px de tela (CSS) por px de mundo, no mínimo — evita nave minúscula no celular
-  cameraFollow: 4.0,       // 1/s — suavidade de seguir a nave
-  cameraLookAhead: 0.35,   // s — antecipação na direção da velocidade
-  shakeMax: 16,            // px — tremor máximo na explosão
-  shakeDecay: 1.6,         // 1/s
-
-  // Consumo (combustível infinito; só contagem)
-  fuelRate: 1.0,           // unidades/s no propulsor principal
-  lateralFuelRate: 0.35,   // unidades/s em cada lateral
-
-  // Som
-  volume: 0.35,
-};
-const DEFAULTS = { ...CONFIG };
-
-// Sliders do painel de ajuste: [chave, rótulo, min, max, passo, unidade]
-const TUNABLES = [
-  ['sec', 'Física'],
-  ['gravity',        'Gravidade',            0.5, 20,  0.1,  'm/s²'],
-  ['thrust',         'Força do propulsor',   1,   40,  0.1,  'm/s²'],
-  ['lateralThrust',  'Empuxo lateral (B)',   0,   20,  0.1,  'm/s²'],
-  ['rotationSpeed',  'Velocidade de rotação (A)', 30, 500, 5, '°/s'],
-  ['angularInertia', 'Inércia angular (A)',  0,   1,   0.01, 's'],
-  ['sec', 'Amortecedores'],
-  ['suspensionK',    'Rigidez da mola (k)',  5,   150, 1,    '1/s²'],
-  ['suspensionC',    'Amortecimento (c)',    0,   30,  0.5,  '1/s'],
-  ['sec', 'Limites de pouso'],
-  ['landMaxVy',      'Vel. vertical máx.',   0.5, 10,  0.1,  'm/s'],
-  ['landMaxVx',      'Vel. horizontal máx.', 0.5, 10,  0.1,  'm/s'],
-  ['landMaxAngle',   'Ângulo máx.',          1,   45,  1,    '°'],
-];
-
-// =====================================================================
-// Utilidades
-// =====================================================================
-const TAU = Math.PI * 2;
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const lerp = (a, b, t) => a + (b - a) * t;
-const rand = (a, b) => a + Math.random() * (b - a);
-const normAngle = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
-function mulberry32(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s);
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function pointInPoly(x, y, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
-    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
-  }
-  return inside;
-}
-
-// =====================================================================
-// Mundo: terreno (heightfield), plataforma, obstáculos, estrelas
-// =====================================================================
-const world = { terrain: [], pad: null, obstacles: [], spawn: { x: 260, y: 560 }, stars: [] };
-
-function buildWorld() {
-  const W = CONFIG.worldWidth, H = CONFIG.worldHeight;
-  const rnd = mulberry32(CONFIG.terrainSeed);
-  const pad = { x1: 1760, x2: 1880, y: 770 };
-  world.pad = pad;
-
-  const xs = [];
-  for (let x = 0; x <= W; x += 40) if (x < pad.x1 - 4 || x > pad.x2 + 4) xs.push(x);
-  xs.push(pad.x1, pad.x2);
-  xs.sort((a, b) => a - b);
-
-  const edge = 140;
-  world.terrain = xs.map(x => {
-    let y;
-    if (x >= pad.x1 && x <= pad.x2) y = pad.y;
-    else {
-      y = 815 + 45 * Math.sin(x * 0.0042 + 1.3) + 28 * Math.sin(x * 0.013 + 0.4) + (rnd() - 0.5) * 36;
-      // aproxima suavemente do nível da plataforma perto dela
-      const d = Math.min(Math.abs(x - pad.x1), Math.abs(x - pad.x2));
-      if (d < 120) y = lerp(pad.y + 8, y, d / 120);
-    }
-    // paredões nas bordas
-    if (x < edge) y = lerp(-500, y, Math.pow(x / edge, 0.6));
-    if (x > W - edge) y = lerp(-500, y, Math.pow((W - x) / edge, 0.6));
-    return [x, y];
-  });
-
-  const bottom = H + 400;
-  const rect = (x1, x2, top) => [[x1, top], [x2, top], [x2, bottom], [x1, bottom]];
-  const rock = (cx, cy, r, n, seed) => {
-    const rr = mulberry32(seed), pts = [];
-    for (let i = 0; i < n; i++) { const a = i / n * TAU, k = r * (0.75 + rr() * 0.35); pts.push([cx + Math.cos(a) * k, cy + Math.sin(a) * k]); }
-    return pts;
-  };
-  world.obstacles = [
-    { poly: rect(640, 700, 560), kind: 'pillar' },
-    { poly: rock(1060, 420, 62, 9, 3), kind: 'rock' },
-    { poly: rect(1400, 1450, 500), kind: 'pillar' },
-    { poly: rock(1620, 330, 46, 8, 11), kind: 'rock' },
-    { poly: rect(2140, 2210, 450), kind: 'pillar' },
-  ];
-
-  const srnd = mulberry32(99);
-  world.stars = [];
-  for (let layer = 0; layer < 3; layer++)
-    for (let i = 0; i < 90; i++)
-      world.stars.push({ x: srnd(), y: srnd(), f: [0.05, 0.12, 0.25][layer], r: [0.6, 1.0, 1.5][layer] * (0.7 + srnd() * 0.6), b: 0.35 + srnd() * 0.6 });
-}
-
-function groundY(x) {
-  const t = world.terrain;
-  if (x <= t[0][0] || x >= t[t.length - 1][0]) return -1e9;
-  let lo = 0, hi = t.length - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m][0] <= x) lo = m; else hi = m; }
-  const a = t[lo], b = t[hi];
-  return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0]));
-}
-
-// =====================================================================
-// Nave
-// =====================================================================
-const HULL = [[0, -17], [7, -10], [11, 0], [12, 6], [-12, 6], [-11, 0], [-7, -10]];
-const HULL_TEST = (() => { const p = []; for (let i = 0; i < HULL.length; i++) { const a = HULL[i], b = HULL[(i + 1) % HULL.length];
-  p.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); } return p; })();
-
-const ship = { x: 0, y: 0, vx: 0, vy: 0, a: 0, w: 0, px: 0, py: 0, pa: 0,
-  main: false, latL: false, latR: false, flame: 0 };
-let state = 'ready';            // ready | flying | landed | crashed
-let scheme = 'A';
-let fuelUsed = 0;
-let simTime = 0, takeoffTime = -10, crashTime = 0;
-
-function toWorld(lx, ly, s = ship) {
-  const c = Math.cos(s.a), sn = Math.sin(s.a);
-  return [s.x + lx * c - ly * sn, s.y + lx * sn + ly * c];
-}
-
-function resetShip() {
-  ship.x = ship.px = world.spawn.x; ship.y = ship.py = world.spawn.y;
-  ship.vx = ship.vy = 0; ship.a = ship.pa = 0; ship.w = 0; ship.flame = 0;
-  ship.main = ship.latL = ship.latR = false;
-  state = 'ready'; fuelUsed = 0;
-  airTime = 1; touchScore = 0; touchStats = null; settleTimer = 0;
-  for (const L of LEGS) { L.comp = 0; L.contact = false; L.surf = null; }
-  showMsg('PRONTO', 'Acione qualquer comando para começar', 0);
-  cam.x = ship.x; cam.y = ship.y;
-}
-
-// =====================================================================
-// Entrada
-// =====================================================================
-const keys = new Set();
-const touchHeld = { up: false, left: false, right: false };
-const inp = () => ({
-  up: keys.has('up') || touchHeld.up,
-  left: keys.has('left') || touchHeld.left,
-  right: keys.has('right') || touchHeld.right,
-});
-const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
-
-addEventListener('keydown', e => {
-  ensureAudio();
-  const ae = document.activeElement;
-  if (ae && ae.tagName === 'INPUT' && KEYMAP[e.code]) ae.blur();
-  if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); e.preventDefault(); return; }
-  if (e.repeat) return;
-  if (e.code === 'KeyC') toggleScheme();
-  else if (e.code === 'KeyT') togglePanel();
-  else if (e.code === 'KeyR') resetShip();
-  else if (e.code === 'Space') { e.preventDefault(); if (state === 'crashed') resetShip(); }
-});
-addEventListener('keyup', e => { if (KEYMAP[e.code]) keys.delete(KEYMAP[e.code]); });
-addEventListener('blur', () => { keys.clear(); touchHeld.up = touchHeld.left = touchHeld.right = false; });
-
-function bindPad(id, name) {
-  const el = document.getElementById(id);
-  const ids = new Set();
-  const sync = () => { touchHeld[name] = ids.size > 0; el.classList.toggle('on', ids.size > 0); };
-  el.addEventListener('pointerdown', e => {
-    e.preventDefault(); ensureAudio();
-    if (state === 'crashed') resetShip();
-    ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (_) {} sync();
-  });
-  const up = e => { ids.delete(e.pointerId); sync(); };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
-}
-bindPad('bLeft', 'left'); bindPad('bRight', 'right'); bindPad('bUp', 'up');
-
-const canvas = document.getElementById('c');
-canvas.addEventListener('pointerdown', e => {
-  ensureAudio();
-  if (e.pointerType !== 'mouse') document.body.classList.add('touch');
-  if (state === 'crashed') resetShip();
-});
-if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
-addEventListener('touchstart', () => document.body.classList.add('touch'), { passive: true, once: true });
-document.addEventListener('contextmenu', e => e.preventDefault());
-
-function toggleScheme() {
-  scheme = scheme === 'A' ? 'B' : 'A';
-  showMsg(scheme === 'A' ? 'ESQUEMA A' : 'ESQUEMA B',
-    scheme === 'A' ? 'Rotação clássica: ◀ ▶ giram, ▲ empurra pelo nariz' : 'Direcional: nave reta, ▲ sobe, ◀ ▶ empurram de lado', 1.6);
-}
-document.getElementById('btnScheme').addEventListener('click', e => { e.currentTarget.blur(); toggleScheme(); });
-
-// =====================================================================
-// Som (Web Audio, sintetizado)
-// =====================================================================
-let actx = null, master, engGain, engFilt, rumbleGain, latGain, noiseBuf;
-function ensureAudio() {
-  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
-  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  actx = new AC();
-  master = actx.createGain(); master.gain.value = CONFIG.volume; master.connect(actx.destination);
-  noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
-  const d = noiseBuf.getChannelData(0); let last = 0;
-  for (let i = 0; i < d.length; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; d[i] = last * 3.5; } // ruído marrom
-  const mkNoise = () => { const s = actx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(); return s; };
-
-  engFilt = actx.createBiquadFilter(); engFilt.type = 'lowpass'; engFilt.frequency.value = 300; engFilt.Q.value = 0.8;
-  engGain = actx.createGain(); engGain.gain.value = 0;
-  mkNoise().connect(engFilt); engFilt.connect(engGain); engGain.connect(master);
-
-  const osc = actx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 48;
-  const of = actx.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 140;
-  rumbleGain = actx.createGain(); rumbleGain.gain.value = 0;
-  osc.connect(of); of.connect(rumbleGain); rumbleGain.connect(master); osc.start();
-
-  const lf = actx.createBiquadFilter(); lf.type = 'bandpass'; lf.frequency.value = 1400; lf.Q.value = 1.2;
-  latGain = actx.createGain(); latGain.gain.value = 0;
-  mkNoise().connect(lf); lf.connect(latGain); latGain.connect(master);
-}
-function updateAudio() {
-  if (!actx) return;
-  const t = actx.currentTime, f = ship.flame;
-  master.gain.setTargetAtTime(CONFIG.volume, t, 0.05);
-  engGain.gain.setTargetAtTime(f * 1.1, t, 0.04);
-  engFilt.frequency.setTargetAtTime(220 + 700 * f, t, 0.05);
-  rumbleGain.gain.setTargetAtTime(f * 0.18, t, 0.05);
-  latGain.gain.setTargetAtTime((ship.latL || ship.latR) && state === 'flying' ? 0.35 : 0, t, 0.03);
-}
-function sfxExplosion() {
-  if (!actx) return;
-  const t = actx.currentTime;
-  const s = actx.createBufferSource(); s.buffer = noiseBuf;
-  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(2500, t); f.frequency.exponentialRampToValueAtTime(60, t + 1.4);
-  const g = actx.createGain(); g.gain.setValueAtTime(2.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
-  s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 1.7);
-}
-function sfxLand(q) {
-  if (!actx) return;
-  const t = actx.currentTime, notes = q === 0 ? [660, 990] : q === 1 ? [660, 830] : [330];
-  notes.forEach((fr, i) => {
-    const o = actx.createOscillator(); o.type = 'sine'; o.frequency.value = fr;
-    const g = actx.createGain(); g.gain.setValueAtTime(0, t + i * 0.1); g.gain.linearRampToValueAtTime(0.25, t + i * 0.1 + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.1 + 0.35);
-    o.connect(g); g.connect(master); o.start(t + i * 0.1); o.stop(t + i * 0.1 + 0.4);
-  });
-}
-
-// =====================================================================
-// Partículas
-// =====================================================================
-const parts = [];
-function emit(p) { if (parts.length < 1500) parts.push(p); }
-function emitFlame(lx, ly, dirx, diry, speed, count, size) {
-  const [wx, wy] = toWorld(lx, ly);
-  for (let i = 0; i < count; i++) {
-    const sp = speed * rand(0.7, 1.2), spread = rand(-0.25, 0.25);
-    const dx = dirx * Math.cos(spread) - diry * Math.sin(spread), dy = dirx * Math.sin(spread) + diry * Math.cos(spread);
-    const life = rand(0.18, 0.4);
-    emit({ t: 'flame', x: wx + rand(-1.5, 1.5), y: wy + rand(-1.5, 1.5), vx: ship.vx + dx * sp, vy: ship.vy + dy * sp,
-      life, max: life, size: size * rand(0.7, 1.3) });
-  }
-}
-function explode() {
-  const x = ship.x, y = ship.y;
-  for (let i = 0; i < 70; i++) { const a = rand(0, TAU), s = rand(60, 380), l = rand(0.3, 0.9);
-    emit({ t: 'spark', x, y, vx: Math.cos(a) * s + ship.vx * 0.4, vy: Math.sin(a) * s + ship.vy * 0.4, life: l, max: l, size: rand(1.5, 3.5) }); }
-  for (let i = 0; i < 22; i++) { const a = rand(0, TAU), s = rand(40, 220), l = rand(1.5, 3.5);
-    emit({ t: 'debris', x, y, vx: Math.cos(a) * s + ship.vx * 0.5, vy: Math.sin(a) * s - 80 + ship.vy * 0.3, life: l, max: l,
-      size: rand(2, 5), rot: rand(0, TAU), vr: rand(-12, 12) }); }
-  for (let i = 0; i < 26; i++) { const a = rand(0, TAU), s = rand(10, 90), l = rand(0.8, 2.0);
-    emit({ t: 'smoke', x: x + rand(-6, 6), y: y + rand(-6, 6), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life: l, max: l, size: rand(6, 14) }); }
-  flash = 1;
-}
-function updateParticles(dt) {
-  const g = CONFIG.gravity * CONFIG.pxPerMeter;
-  for (let i = parts.length - 1; i >= 0; i--) {
-    const p = parts[i];
-    p.life -= dt;
-    if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
-    if (p.t === 'debris') { p.vy += g * dt; p.rot += p.vr * dt; }
-    else if (p.t === 'spark') { p.vy += g * 0.5 * dt; p.vx *= 0.985; p.vy *= 0.985; }
-    else if (p.t === 'smoke') { p.vx *= 0.96; p.vy = p.vy * 0.96 - 8 * dt; p.size += 10 * dt; }
-    else { p.vx *= 0.97; p.vy *= 0.97; }
-    p.x += p.vx * dt; p.y += p.vy * dt;
-    if (p.t !== 'smoke') {
-      const gy = groundY(p.x);
-      if (p.y > gy) {
-        if (p.t === 'debris' || p.t === 'spark') { p.y = gy; p.vy *= -0.35; p.vx *= 0.6; p.vr *= 0.5; }
-        else { p.y = gy; p.vy = -Math.abs(p.vy) * 0.3; p.vx *= 1.4; }
-      }
-    }
-  }
-}
-
-// =====================================================================
-// Física (passo fixo) — corpo rígido + pernas com mola-amortecedor
-// =====================================================================
-// Pernas: quadril (fixo no casco) e pé em repouso, em coordenadas locais (px).
-const LEGS = [
-  { hip: [-8, 4], foot: [-15, 14], comp: 0, contact: false, surf: null },
-  { hip: [8, 4],  foot: [15, 14],  comp: 0, contact: false, surf: null },
-];
-for (const L of LEGS) { const dx = L.foot[0] - L.hip[0], dy = L.foot[1] - L.hip[1], n = Math.hypot(dx, dy); L.dir = [dx / n, dy / n]; }
-
-// Superfície de apoio sob um ponto: terreno (heightfield). Retorna altura e tangente.
-function groundSeg(x) {
-  const t = world.terrain;
-  if (x <= t[0][0] || x >= t[t.length - 1][0]) return null;
-  let lo = 0, hi = t.length - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m][0] <= x) lo = m; else hi = m; }
-  const a = t[lo], b = t[hi], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
-  return { y: a[1] + dy * (x - a[0]) / dx, tx: dx / len, ty: dy / len };
-}
-
-let airTime = 0;          // tempo sem nenhuma perna apoiada
-let touchScore = 0;       // pior razão impacto/limite desde o último voo
-let touchStats = null;    // valores do primeiro toque (para a mensagem)
-let settleTimer = 0;
-
-function step(dt) {
-  simTime += dt;
-  const ppm = CONFIG.pxPerMeter;
-  const i = inp();
-  ship.px = ship.x; ship.py = ship.y; ship.pa = ship.a;
-
-  if (state === 'ready') {
-    if (i.up || i.left || i.right) { state = 'flying'; hideMsg(); }
-    else { updateParticles(dt); return; }
-  }
-  if (state === 'crashed') { ship.main = ship.latL = ship.latR = false; ship.flame = 0; updateParticles(dt); return; }
-
-  // --- propulsores ---
-  ship.main = i.up;
-  ship.latL = scheme === 'B' && i.right && !i.left;   // jato do lado esquerdo empurra para a direita
-  ship.latR = scheme === 'B' && i.left && !i.right;
-  let ax = 0, ay = CONFIG.gravity * ppm, alpha = 0;
-  if (ship.main) {
-    ax += Math.sin(ship.a) * CONFIG.thrust * ppm;
-    ay += -Math.cos(ship.a) * CONFIG.thrust * ppm;
-    fuelUsed += CONFIG.fuelRate * dt;
-  }
-  if (ship.latL || ship.latR) {
-    ax += (ship.latL ? 1 : -1) * CONFIG.lateralThrust * ppm;
-    fuelUsed += CONFIG.lateralFuelRate * dt;
-  }
-  ship.flame += ((ship.main ? 1 : 0) - ship.flame) * (1 - Math.exp(-dt / 0.06));
-  if (ship.main) emitFlame(0, 8, -Math.sin(ship.a), Math.cos(ship.a), 190, 3, 3.2);
-  if (ship.latL) emitFlame(-11, -1, -Math.cos(ship.a), -Math.sin(ship.a), 120, 1, 1.8);
-  if (ship.latR) emitFlame(11, -1, Math.cos(ship.a), Math.sin(ship.a), 120, 1, 1.8);
-
-  // --- controle de giro (RCS) ---
-  const grounded = LEGS.some(L => L.contact);
-  const maxW = CONFIG.rotationSpeed * Math.PI / 180;
-  const rotIn = (i.right ? 1 : 0) - (i.left ? 1 : 0);
-  let targetW = null;
-  if (scheme === 'A') { if (rotIn || !grounded) targetW = rotIn * maxW; }          // solto no ar = estabiliza
-  else if (!grounded) targetW = clamp(-ship.a * CONFIG.autoLevelSpeed, -Math.max(maxW, 4), Math.max(maxW, 4));
-  if (targetW !== null) {
-    const tau = Math.max(scheme === 'A' ? CONFIG.angularInertia : 0.05, dt);
-    alpha += (targetW - ship.w) / tau;
-  }
-
-  // --- pernas: mola-amortecedor + atrito, aplicadas no pé (geram torque) ---
-  const c = Math.cos(ship.a), s = Math.sin(ship.a);
-  const travel = CONFIG.legTravel * ppm;
-  let contacts = 0;
-  for (const L of LEGS) {
-    const fx = ship.x + L.foot[0] * c - L.foot[1] * s, fy = ship.y + L.foot[0] * s + L.foot[1] * c;
-    const seg = groundSeg(fx);
-    L.contact = false; L.surf = null;
-    if (!seg) { L.comp = 0; continue; }
-    const nx = seg.ty, ny = -seg.tx;                       // normal para fora do chão
-    const pen = (fy - seg.y) * -ny;                        // penetração ao longo da normal (px)
-    if (pen <= 0) { L.comp = Math.max(0, L.comp - 60 * dt); continue; }
-    const rx = fx - ship.x, ry = fy - ship.y;
-    const vpx = ship.vx - ship.w * ry, vpy = ship.vy + ship.w * rx;   // velocidade do pé
-    const rate = -(vpx * nx + vpy * ny);                   // velocidade de compressão (px/s)
-    let Fn = CONFIG.suspensionK * pen / ppm + CONFIG.suspensionC * rate / ppm;
-    if (pen > travel) Fn += CONFIG.suspensionK * 10 * (pen - travel) / ppm;   // batente
-    Fn = Math.max(0, Fn);
-    const vt = (vpx * seg.tx + vpy * seg.ty) / ppm;
-    const Ft = clamp(-vt * 25, -CONFIG.legFriction * Fn, CONFIG.legFriction * Fn);
-    const Fx = (nx * Fn + seg.tx * Ft), Fy = (ny * Fn + seg.ty * Ft);  // m/s² (massa 1)
-    ax += Fx * ppm; ay += Fy * ppm;
-    alpha += ((rx * Fy - ry * Fx) / ppm) / CONFIG.momentInertia;
-    L.comp = Math.min(pen, travel + 1); L.contact = true;
-    L.surf = { x: fx, onPad: fx >= world.pad.x1 && fx <= world.pad.x2 && Math.abs(seg.y - world.pad.y) < 1 };
-    contacts++;
-  }
-
-  // --- integração (Euler semi-implícito) ---
-  ship.vx += ax * dt; ship.vy += ay * dt; ship.w += alpha * dt;
-  ship.x += ship.vx * dt; ship.y += ship.vy * dt; ship.a = normAngle(ship.a + ship.w * dt);
-
-  // --- toque: avalia o impacto no primeiro contato depois de voar ---
-  if (contacts > 0 && airTime > 0.08) {
-    const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = Math.abs(ship.a * 180 / Math.PI);
-    if (vy > CONFIG.landMaxVy) return crash(`Rápido demais na vertical (${vy.toFixed(1)} m/s)`);
-    if (Math.abs(vx) > CONFIG.landMaxVx) return crash(`Rápido demais na horizontal (${Math.abs(vx).toFixed(1)} m/s)`);
-    if (ang > CONFIG.landMaxAngle) return crash(`Nave inclinada demais (${ang.toFixed(0)}°)`);
-    const sc = Math.max(Math.max(vy, 0) / CONFIG.landMaxVy, Math.abs(vx) / CONFIG.landMaxVx, ang / CONFIG.landMaxAngle);
-    if (sc >= touchScore) { touchScore = sc; touchStats = { vy, vx: Math.abs(vx), ang }; }
-  }
-  if (contacts === 0) {
-    airTime += dt; settleTimer = 0;
-    if (state === 'landed') { state = 'flying'; takeoffTime = simTime; }
-    if (airTime > 0.5) { touchScore = 0; touchStats = null; }
-  } else airTime = 0;
-
-  if (collide()) { updateParticles(dt); return; }
-
-  // --- assentou? duas pernas na plataforma, quase parada ---
-  const both = contacts === 2 && LEGS.every(L => L.surf && L.surf.onPad);
-  const still = Math.hypot(ship.vx, ship.vy) / ppm < CONFIG.settleSpeed && Math.abs(ship.w) < 0.3 &&
-    Math.abs(ship.a * 180 / Math.PI) <= CONFIG.landMaxAngle;
-  if (state === 'flying' && both && still) {
-    settleTimer += dt;
-    if (settleTimer >= CONFIG.settleTime) land();
-  } else if (state === 'flying') settleTimer = 0;
-
-  updateParticles(dt);
-}
-
-function land() {
-  state = 'landed';
-  const st = touchStats || { vy: 0, vx: 0, ang: 0 };
-  const q = touchScore < CONFIG.ratingPerfect ? 0 : touchScore < CONFIG.ratingGood ? 1 : 2;
-  if (simTime - takeoffTime > 1.0) {
-    showMsg(['POUSO PERFEITO', 'POUSO BOM', 'POUSO DURO'][q],
-      `toque: vert ${st.vy.toFixed(1)} m/s · horiz ${st.vx.toFixed(1)} m/s · ${st.ang.toFixed(0)}° — ▲ para decolar`, 3,
-      ['#4ef08a', '#ffd36b', '#ff9a4a'][q]);
-    sfxLand(q);
-  }
-}
-
-function hitsSolid(x, y) {
-  if (y >= groundY(x)) return true;
-  for (const o of world.obstacles) if (pointInPoly(x, y, o.poly)) return true;
-  return false;
-}
-
-// Retorna true se explodiu.
-function collide() {
-  for (const [lx, ly] of HULL_TEST) {
-    const [x, y] = toWorld(lx, ly);
-    if (hitsSolid(x, y)) { crash('Colisão com o casco'); return true; }
-  }
-  const hull = HULL.map(([lx, ly]) => toWorld(lx, ly));
-  for (const v of world.terrain) if (Math.abs(v[0] - ship.x) < 25 && pointInPoly(v[0], v[1], hull)) { crash('Colisão com o terreno'); return true; }
-  for (const o of world.obstacles) for (const v of o.poly)
-    if (Math.abs(v[0] - ship.x) < 25 && Math.abs(v[1] - ship.y) < 25 && pointInPoly(v[0], v[1], hull)) { crash('Colisão com obstáculo'); return true; }
-  for (const L of LEGS) {
-    const [x, y] = toWorld(L.foot[0] - L.dir[0] * L.comp, L.foot[1] - L.dir[1] * L.comp);
-    for (const o of world.obstacles) if (pointInPoly(x, y, o.poly)) { crash('Perna bateu em obstáculo'); return true; }
-    if (groundY(x) < -1e8) { crash('Saiu da área'); return true; }
-  }
-  return false;
-}
-
-function crash(reason) {
-  state = 'crashed'; crashTime = simTime;
-  explode(); sfxExplosion();
-  shake = 1;
-  showMsg('EXPLODIU', reason + ' — R, espaço ou toque para recomeçar', 0, '#ff5a5a');
-}
-
-// =====================================================================
-// Câmera e renderização
-// =====================================================================
-const ctx = canvas.getContext('2d');
-let dpr = 1, cw = 0, ch = 0, scale = 1;
-const cam = { x: 0, y: 0 };
-let shake = 0, flash = 0;
-
-function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cw = canvas.width = Math.round(innerWidth * dpr);
-  ch = canvas.height = Math.round(innerHeight * dpr);
-  // escala pela altura; em telas em pé, limita para não ficar estreito demais
-  scale = Math.max(Math.min(ch / CONFIG.viewHeight, cw / (CONFIG.viewHeight * 0.75)), CONFIG.minZoom * dpr);
-}
-addEventListener('resize', resize);
-
-function updateCamera(dt, rx, ry) {
-  const tx = rx + ship.vx * CONFIG.cameraLookAhead * (state === 'flying' ? 1 : 0);
-  const ty = ry + ship.vy * CONFIG.cameraLookAhead * (state === 'flying' ? 1 : 0);
-  const k = 1 - Math.exp(-dt * CONFIG.cameraFollow);
-  cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
-  const halfW = cw / 2 / scale, halfH = ch / 2 / scale, W = CONFIG.worldWidth;
-  cam.x = W > 2 * halfW ? clamp(cam.x, halfW, W - halfW) : W / 2;
-  cam.y = Math.min(cam.y, CONFIG.worldHeight - halfH);
-  shake = Math.max(0, shake - CONFIG.shakeDecay * dt);
-  flash = Math.max(0, flash - 3 * dt);
-}
-
-function render(alpha) {
-  const rx = lerp(ship.px, ship.x, alpha), ry = lerp(ship.py, ship.y, alpha);
-  const ra = ship.pa + normAngle(ship.a - ship.pa) * alpha;
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const sky = ctx.createLinearGradient(0, 0, 0, ch);
-  sky.addColorStop(0, '#05060f'); sky.addColorStop(1, '#0e1330');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, cw, ch);
-
-  // estrelas com parallax
-  const mod = (a, b) => ((a % b) + b) % b;
-  for (const s of world.stars) {
-    const sx = mod(s.x * cw * 1.3 - cam.x * s.f * scale, cw * 1.3) - cw * 0.15;
-    const sy = mod(s.y * ch * 1.3 - cam.y * s.f * scale, ch * 1.3) - ch * 0.15;
-    ctx.globalAlpha = s.b; ctx.fillStyle = '#cfd8ff';
-    ctx.fillRect(sx, sy, s.r * dpr, s.r * dpr);
-  }
-  ctx.globalAlpha = 1;
-
-  const sh = shake * shake * CONFIG.shakeMax * dpr;
-  const ox = cw / 2 - cam.x * scale + rand(-sh, sh), oy = ch / 2 - cam.y * scale + rand(-sh, sh);
-  ctx.setTransform(scale, 0, 0, scale, ox, oy);
-
-  // obstáculos
-  for (const o of world.obstacles) {
-    ctx.beginPath(); o.poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
-    ctx.fillStyle = o.kind === 'rock' ? '#3b3442' : '#2e3346'; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = o.kind === 'rock' ? '#6d5f78' : '#58607c'; ctx.stroke();
-  }
-
-  // terreno
-  const t = world.terrain, H = CONFIG.worldHeight + 600;
-  ctx.beginPath(); ctx.moveTo(t[0][0] - 400, t[0][1]);
-  for (const [x, y] of t) ctx.lineTo(x, y);
-  ctx.lineTo(t[t.length - 1][0] + 400, t[t.length - 1][1]); ctx.lineTo(t[t.length - 1][0] + 400, H); ctx.lineTo(t[0][0] - 400, H); ctx.closePath();
-  const gg = ctx.createLinearGradient(0, 600, 0, CONFIG.worldHeight);
-  gg.addColorStop(0, '#3a3247'); gg.addColorStop(1, '#17141f');
-  ctx.fillStyle = gg; ctx.fill();
-  ctx.lineWidth = 2.5; ctx.strokeStyle = '#8a7aa3'; ctx.stroke();
-
-  // plataforma
-  const p = world.pad;
-  ctx.fillStyle = '#5a6275'; ctx.fillRect(p.x1, p.y, p.x2 - p.x1, 8);
-  ctx.fillStyle = state === 'landed' ? '#4ef08a' : '#c9d2e6'; ctx.fillRect(p.x1, p.y - 2, p.x2 - p.x1, 3);
-  const blink = (Math.sin(performance.now() / 250) + 1) / 2;
-  for (const lx of [p.x1 + 3, p.x2 - 3]) {
-    ctx.fillStyle = `rgba(255,${state === 'landed' ? 240 : 120},80,${0.4 + 0.6 * blink})`;
-    ctx.beginPath(); ctx.arc(lx, p.y - 5, 2.5, 0, TAU); ctx.fill();
-  }
-
-  // partículas (chama/faíscas em modo aditivo)
-  ctx.globalCompositeOperation = 'lighter';
-  for (const q of parts) {
-    if (q.t !== 'flame' && q.t !== 'spark') continue;
-    const f = q.life / q.max;
-    if (q.t === 'flame') ctx.fillStyle = f > 0.6 ? `rgba(255,240,170,${f})` : f > 0.3 ? `rgba(255,150,50,${f})` : `rgba(200,60,30,${f})`;
-    else ctx.fillStyle = `rgba(255,${(150 + 100 * f) | 0},80,${f})`;
-    const s = q.size * (q.t === 'flame' ? (0.6 + f * 0.6) : 1);
-    ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  for (const q of parts) {
-    const f = q.life / q.max;
-    if (q.t === 'smoke') { ctx.fillStyle = `rgba(90,85,100,${f * 0.35})`; ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, TAU); ctx.fill(); }
-    else if (q.t === 'debris') { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.globalAlpha = Math.min(1, f * 2);
-      ctx.fillStyle = '#b8c0d4'; ctx.fillRect(-q.size / 2, -q.size / 4, q.size, q.size / 2); ctx.restore(); }
-  }
-
-  // nave
-  if (state !== 'crashed') drawShip(rx, ry, ra);
-
-  if (flash > 0) {
-    ctx.fillStyle = `rgba(255,220,160,${flash * 0.5})`;
-    ctx.beginPath(); ctx.arc(ship.x, ship.y, 30 + (1 - flash) * 90, 0, TAU); ctx.fill();
-  }
-}
-
-function drawShip(x, y, a) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-  // chama principal
-  if (ship.flame > 0.02) {
-    const L = (14 + Math.random() * 8) * ship.flame;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255,170,60,0.85)';
-    ctx.beginPath(); ctx.moveTo(-5, 7); ctx.lineTo(5, 7); ctx.lineTo(0, 7 + L); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,250,210,0.9)';
-    ctx.beginPath(); ctx.moveTo(-2.5, 7); ctx.lineTo(2.5, 7); ctx.lineTo(0, 7 + L * 0.55); ctx.closePath(); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  // pernas
-  for (const L of LEGS) {
-    const fx = L.foot[0] - L.dir[0] * L.comp, fy = L.foot[1] - L.dir[1] * L.comp;
-    ctx.strokeStyle = '#c3cadb'; ctx.lineWidth = 1.4;                 // haste (desliza)
-    ctx.beginPath(); ctx.moveTo(L.hip[0] + L.dir[0] * 2, L.hip[1] + L.dir[1] * 2); ctx.lineTo(fx, fy); ctx.stroke();
-    ctx.strokeStyle = '#7f889e'; ctx.lineWidth = 3;                   // cilindro (fixo)
-    ctx.beginPath(); ctx.moveTo(L.hip[0], L.hip[1]); ctx.lineTo(L.hip[0] + L.dir[0] * 6, L.hip[1] + L.dir[1] * 6); ctx.stroke();
-    ctx.strokeStyle = L.contact ? '#ffd36b' : '#9aa3b8'; ctx.lineWidth = 2.5;  // sapata
-    ctx.beginPath(); ctx.moveTo(fx - 3, fy); ctx.lineTo(fx + 3, fy); ctx.stroke();
-  }
-  // bocal
-  ctx.fillStyle = '#5d6476'; ctx.fillRect(-4, 5, 8, 3);
-  // casco
-  ctx.beginPath(); HULL.forEach(([hx, hy], i) => i ? ctx.lineTo(hx, hy) : ctx.moveTo(hx, hy)); ctx.closePath();
-  ctx.fillStyle = '#dfe4ee'; ctx.fill(); ctx.strokeStyle = '#7f889e'; ctx.lineWidth = 1.2; ctx.stroke();
-  // cabine
-  ctx.fillStyle = '#3fa0ff'; ctx.beginPath(); ctx.ellipse(0, -6, 3.5, 4.5, 0, 0, TAU); ctx.fill();
-  // propulsores laterais (B)
-  if (scheme === 'B') {
-    ctx.fillStyle = '#7f889e'; ctx.fillRect(-13, -3, 2, 4); ctx.fillRect(11, -3, 2, 4);
-  }
-  ctx.restore();
-}
-
-// =====================================================================
-// HUD, mensagens, painel
-// =====================================================================
-const $ = id => document.getElementById(id);
-const hVy = $('hVy'), hVx = $('hVx'), hAng = $('hAng'), hScheme = $('hScheme'), hFuel = $('hFuel');
-function updateHUD() {
-  const ppm = CONFIG.pxPerMeter;
-  const vy = ship.vy / ppm, vx = ship.vx / ppm, ang = ship.a * 180 / Math.PI;
-  hVy.textContent = (vy > 0.05 ? '↓ ' : vy < -0.05 ? '↑ ' : '  ') + Math.abs(vy).toFixed(1) + ' m/s';
-  hVy.className = vy <= CONFIG.landMaxVy ? 'ok' : 'bad';
-  hVx.textContent = (vx > 0.05 ? '→ ' : vx < -0.05 ? '← ' : '  ') + Math.abs(vx).toFixed(1) + ' m/s';
-  hVx.className = Math.abs(vx) <= CONFIG.landMaxVx ? 'ok' : 'bad';
-  hAng.textContent = ang.toFixed(0) + '°';
-  hAng.className = Math.abs(ang) <= CONFIG.landMaxAngle ? 'ok' : 'bad';
-  hScheme.textContent = scheme === 'A' ? 'A · Rotação' : 'B · Direcional';
-  hFuel.textContent = fuelUsed.toFixed(1);
-}
-
-const msgEl = $('msg'), msgBig = $('msgBig'), msgSmall = $('msgSmall');
-let msgTimer = 0;
-function showMsg(big, small, secs, color) {
-  msgBig.textContent = big; msgSmall.textContent = small || '';
-  msgBig.style.color = color || '#ffffff';
-  msgEl.style.opacity = 1; msgTimer = secs || 0;   // 0 = fica até ser trocada
-}
-function hideMsg() { msgEl.style.opacity = 0; msgTimer = 0; }
-
-const panel = $('panel');
-function togglePanel() { panel.classList.toggle('open'); }
-$('btnPanel').addEventListener('click', e => { e.currentTarget.blur(); togglePanel(); });
-
-const sliderEls = {};
-function buildPanel() {
-  const box = $('sliders');
-  for (const d of TUNABLES) {
-    if (d[0] === 'sec') { const s = document.createElement('div'); s.className = 'sec'; s.textContent = d[1]; box.appendChild(s); continue; }
-    const [key, label, min, max, stepv, unit] = d;
-    const wrap = document.createElement('div'); wrap.className = 'sl';
-    wrap.innerHTML = `<div class="lab"><span>${label}</span><span class="val"></span></div>`;
-    const inpEl = document.createElement('input');
-    Object.assign(inpEl, { type: 'range', min, max, step: stepv });
-    const valEl = wrap.querySelector('.val');
-    const dec = String(stepv).includes('.') ? String(stepv).split('.')[1].length : 0;
-    const show = () => valEl.textContent = (+CONFIG[key]).toFixed(dec) + ' ' + unit;
-    inpEl.addEventListener('input', () => { CONFIG[key] = +inpEl.value; show(); });
-    inpEl.addEventListener('change', () => inpEl.blur());
-    wrap.appendChild(inpEl); box.appendChild(wrap);
-    sliderEls[key] = { inpEl, show };
-  }
-  syncSliders();
-}
-function syncSliders() { for (const k in sliderEls) { sliderEls[k].inpEl.value = CONFIG[k]; sliderEls[k].show(); } }
-
-function configText() {
-  const lines = Object.entries(CONFIG).map(([k, v]) => `  ${k}: ${typeof v === 'number' ? +v.toFixed(4) : JSON.stringify(v)},`);
-  return 'const CONFIG = {\n' + lines.join('\n') + '\n};';
-}
-$('btnCopy').addEventListener('click', async e => {
-  e.currentTarget.blur();
-  const txt = configText();
-  let ok = false;
-  try { await navigator.clipboard.writeText(txt); ok = true; } catch (_) {
-    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (_) {} ta.remove();
-  }
-  $('copied').textContent = ok ? 'Copiado! Cole no início do index.html.' : 'Não foi possível copiar — veja o console.';
-  if (!ok) console.log(txt);
-  setTimeout(() => $('copied').textContent = '', 2500);
-});
-$('btnReset').addEventListener('click', e => {
-  e.currentTarget.blur();
-  Object.assign(CONFIG, DEFAULTS); syncSliders();
-  $('copied').textContent = 'Valores padrão restaurados.';
-  setTimeout(() => $('copied').textContent = '', 2000);
-});
-
-// =====================================================================
-// Loop principal: acumulador com passo fixo + render interpolado
-// =====================================================================
-let lastT = performance.now(), acc = 0;
-function frame(now) {
-  const dt = CONFIG.physicsHz > 0 ? 1 / CONFIG.physicsHz : 1 / 60;
-  let ft = (now - lastT) / 1000; lastT = now;
-  if (ft > 0.25) ft = 0.25;           // evita espiral após aba em segundo plano
-  acc += ft;
-  while (acc >= dt) { step(dt); acc -= dt; }
-  const alpha = acc / dt;
-
-  if (msgTimer > 0) { msgTimer -= ft; if (msgTimer <= 0) hideMsg(); }
-  updateCamera(ft, lerp(ship.px, ship.x, alpha), lerp(ship.py, ship.y, alpha));
-  render(alpha);
-  updateHUD();
-  updateAudio();
-  requestAnimationFrame(frame);
-}
-
-buildWorld();
-buildPanel();
-resize();
-resetShip();
-window.game = { CONFIG, ship, world, get state() { return state; }, set state(v) { state = v; }, reset: resetShip, set scheme(v) { scheme = v; }, step };
-requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
-</script>
+<!-- Início -->
+<section class="screen" id="scrTitle">
+  <svg class="orbit-ship" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-17 7-10 11 0 12 6-12 6-11 0-7-10Z" fill="#dfe4ee" stroke="#7f889e"/><ellipse cy="-6" rx="3.5" ry="4.5" fill="#3fa0ff"/><path d="M-8 4-15 14M8 4 15 14" stroke="#9aa3b8" stroke-width="2"/><path d="M-5 8 0 19 5 8Z" fill="#ffaa3c"/></svg>
+  <h1>ROTA<br>ESTELAR</h1>
+  <div class="sub">Neo, piloto de entregas nas colônias isoladas</div>
+  <div class="menu">
+    <button class="btn primary" id="btnPlay">Jogar</button>
+    <button class="btn" id="btnDiff">Dificuldade</button>
+    <button class="btn" id="btnLab">Modo Laboratório</button>
+  </div>
+</section>
+
+<!-- Mapa do sistema -->
+<section class="screen" id="scrMap">
+  <div class="bar">
+    <h2>Mapa do sistema</h2>
+    <span class="chip" id="mapStars"></span><span class="chip cr" id="mapCredits"></span>
+    <button class="btn small" id="mapGarage">Garagem</button>
+    <button class="btn small" id="mapOptions">Opções</button>
+    <button class="btn small" id="mapBack">Início</button>
+  </div>
+  <div class="mapbody">
+    <div id="planets"></div>
+    <div class="mpanel"><h3 id="planetTitle"></h3><div class="blurb" id="planetBlurb"></div><div id="missions"></div></div>
+  </div>
+</section>
+
+<!-- Garagem -->
+<section class="screen" id="scrGarage">
+  <div class="bar"><h2>Garagem</h2><span class="chip cr" id="garCredits"></span><button class="btn small" id="garBack">Voltar ao mapa</button></div>
+  <div id="upgrades"></div>
+</section>
+
+<!-- Resultado -->
+<section class="screen" id="scrResult">
+  <div class="kicker">MISSÃO CUMPRIDA</div>
+  <h2 id="resTitle"></h2>
+  <div id="resStars"></div>
+  <div class="kv" id="resStats"></div>
+  <div class="kv" id="resCredits"></div>
+  <div id="resUnlock"></div>
+  <div class="actions"><button class="btn" id="resAgain">Repetir</button><button class="btn primary" id="resNext">Continuar</button></div>
+</section>
+
+<!-- Opções -->
+<div class="modal" id="modalOptions"><div class="mbox">
+  <h2>Opções</h2>
+  <div class="lbl">Dificuldade</div>
+  <div id="diffOpts" style="display:flex;flex-direction:column;gap:8px"></div>
+  <div class="lbl">Controles</div>
+  <div class="orow"><span>Esquema (tecla C)</span><button class="btn small" id="optScheme"></button></div>
+  <div class="lbl">Som</div>
+  <div class="orow"><span>Música</span><button class="btn small" id="optMusic"></button></div>
+  <div class="orow"><span>Efeitos</span><button class="btn small" id="optSfx"></button></div>
+  <button class="btn primary" id="optClose" style="margin-top:6px">Fechar</button>
+</div></div>
+
+<!-- Pausa -->
+<div class="modal" id="modalPause"><div class="mbox">
+  <h2>Pausa</h2>
+  <button class="btn primary" id="pContinue">Continuar</button>
+  <button class="btn" id="pRestart">Recomeçar</button>
+  <button class="btn" id="pOptions">Opções</button>
+  <button class="btn" id="pMap">Sair para o mapa</button>
+</div></div>
+
+<!-- Rádio -->
+<div id="radio"><div id="radioBox">
+  <div class="rhead"><span id="radioName"></span><span id="radioRole"></span></div>
+  <div id="radioText"></div>
+  <div class="rfoot"><span>Toque ou espaço para continuar ▸</span><button class="btn" id="radioSkip">Pular</button></div>
+</div></div>
+
+<script src="config.js"></script>
+<script src="missoes.js"></script>
+<script src="audio.js"></script>
+<script src="fisica.js"></script>
+<script src="render.js"></script>
+<script src="jogo.js"></script>
 </body>
 </html>

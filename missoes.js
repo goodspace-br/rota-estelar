@@ -1,0 +1,168 @@
+'use strict';
+// =====================================================================
+// DADOS DO JOGO — planetas, missões e falas do rádio.
+// Este arquivo é só dados: edite à vontade sem mexer na lógica.
+//
+// Coordenadas em px de mundo (10 px = 1 m). y cresce PARA BAIXO.
+// terrain: pontos de controle [x, y] da linha do chão (o jogo liga os pontos
+//          e adiciona irregularidade "rough"). As bordas viram paredões sozinhas.
+// pads:    plataformas { id, x (centro), w (largura), y (altura do topo), label }.
+//          Se a plataforma ficar bem acima do chão, o jogo ergue uma torre embaixo.
+// rocks:   rochas flutuantes [cx, cy, raio, semente].
+// pillars: pilares [x1, x2, topo].
+// start:   { pad: 'id' } (nasce pousado) ou { x, y } (nasce no ar).
+// type:    'entrega' (pousar em dest) | 'resgate' (pousar em pickup, esperar o
+//          embarque, depois pousar em dest).
+// par:     tempo-meta em segundos (3ª estrela). fuel: segundos de propulsor (PILOTO).
+// base / starBonus: créditos.
+// radio:   before/after = listas de [QUEM, 'fala'].
+// =====================================================================
+
+const SPEAKERS = {
+  ONDINA: { name: 'ONDINA', role: 'despachante', color: '#7fc8ff' },
+  DANTE:  { name: 'DANTE',  role: 'minerador',   color: '#ffb36b' },
+  LUMA:   { name: 'DRA. LUMA', role: 'cientista', color: '#9df0b0' },
+  NEO:    { name: 'NEO',    role: 'piloto',      color: '#ffffff' },
+};
+
+// Primeira vez que entra no Mapa
+const INTRO_RADIO = [
+  ['ONDINA', 'Bem-vindo à Rota Estelar, Neo. A rede de transporte caiu e as colônias estão isoladas.'],
+  ['ONDINA', 'Sobraram naves pequenas como a sua. Velha, mas pousa onde cargueiro nenhum pousa.'],
+  ['ONDINA', 'Primeira parada: Lua Ferrugem. Gravidade baixa, ótima pra pegar a mão.'],
+];
+
+const PLANETS = [
+  {
+    id: 'ferrugem',
+    name: 'LUA FERRUGEM',
+    blurb: 'Gravidade baixa, sem atmosfera.',
+    gravityMul: 0.6,          // × CONFIG.gravity
+    drag: 0,                  // arrasto do ar (Etapa 3)
+    unlock: null,
+    theme: {
+      planet: ['#e0805a', '#7a2f1c'],                // cores do ícone no mapa
+      skyTop: '#0b0606', skyBottom: '#2a1410', star: '#ffe3d0',
+      groundTop: '#8a4a32', groundBottom: '#2a120c', edge: '#d98a62',
+      rock: '#5a3328', rockEdge: '#a5654a',
+    },
+    missions: [
+      {
+        id: 'm1', title: 'Primeira entrega', type: 'entrega',
+        hint: 'Segure ↑ para frear a queda',
+        base: 60, starBonus: 20, par: 14, fuel: 20,
+        width: 1300,
+        terrain: [[0, 700], [200, 740], [400, 770], [560, 780], [720, 780], [900, 760], [1100, 720], [1300, 700]],
+        rough: 10,
+        pads: [{ id: 'mina', x: 640, w: 120, y: 780, label: 'MINA DO DANTE' }],
+        start: { x: 560, y: 430 },
+        dest: 'mina',
+        radio: {
+          before: [['ONDINA', 'Caixa de filtros de ar pro Dante. Ele espera há três semanas.']],
+          after:  [['DANTE', 'Filtros! Achei que tinham esquecido da gente aqui em cima.']],
+        },
+      },
+      {
+        id: 'm2', title: 'Peças no vale', type: 'entrega',
+        base: 80, starBonus: 25, par: 30, fuel: 35,
+        width: 1700,
+        terrain: [[0, 480], [120, 520], [380, 520], [480, 560], [620, 600], [720, 520], [780, 440], [820, 600],
+                  [850, 860], [880, 880], [1000, 880], [1030, 860], [1060, 600], [1100, 420], [1250, 470],
+                  [1450, 520], [1700, 480]],
+        rough: 14,
+        pads: [
+          { id: 'base', x: 230, w: 100, y: 520, label: '' },
+          { id: 'vale', x: 940, w: 110, y: 880, label: 'VALE' },
+        ],
+        rocks: [[640, 360, 40, 5], [940, 650, 26, 8]],
+        start: { pad: 'base' },
+        dest: 'vale',
+        radio: {
+          before: [
+            ['DANTE', 'A broca quebrou de novo. As peças precisam chegar aqui no vale.'],
+            ['DANTE', 'Cuidado com as paredes. O último piloto que tentou ainda está lá. Brincadeira. Acho.'],
+          ],
+          after: [['DANTE', 'Pousou bonito, Neo. Vou pedir sempre você.']],
+        },
+      },
+      {
+        id: 'm3', title: 'Carona do Dante', type: 'resgate',
+        base: 100, starBonus: 30, par: 55, fuel: 50,
+        width: 2400,
+        terrain: [[0, 780], [150, 820], [320, 820], [420, 780], [560, 640], [640, 470], [700, 462], [780, 470],
+                  [860, 600], [950, 700], [1050, 560], [1150, 300], [1250, 420], [1330, 350], [1420, 240],
+                  [1520, 380], [1620, 560], [1750, 720], [1900, 800], [2100, 800], [2250, 760], [2400, 740]],
+        rough: 14,
+        pads: [
+          { id: 'partida', x: 230, w: 100, y: 820, label: '' },
+          { id: 'mina', x: 710, w: 100, y: 462, label: 'DANTE' },
+          { id: 'base', x: 2000, w: 130, y: 800, label: 'BASE' },
+        ],
+        rocks: [[1000, 330, 40, 21]],
+        start: { pad: 'partida' },
+        pickup: 'mina', passenger: 'Dante',
+        dest: 'base',
+        radio: {
+          before: [['DANTE', 'Tem um barulho estranho no rádio da mina. Preciso levar o gravador até a base.']],
+          after: [
+            ['ONDINA', 'Dante, isso aí é só estática.'],
+            ['DANTE', 'Estática não repete o mesmo padrão a cada 40 segundos.'],
+            ['ONDINA', '...Vou analisar. Neo, Vendaval está te esperando.'],
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'vendaval',
+    name: 'VENDAVAL',
+    blurb: 'Atmosfera, arrasto e vento.',
+    gravityMul: 1.2,
+    drag: 0,                  // Etapa 3
+    unlock: { planet: 'ferrugem', text: 'Complete a Lua Ferrugem' },
+    theme: {
+      planet: ['#8fe0b0', '#1f5a4a'],
+      skyTop: '#06100c', skyBottom: '#17382c', star: '#d8ffe8',
+      groundTop: '#3e5a48', groundBottom: '#101a14', edge: '#86c2a0',
+      rock: '#2c3e36', rockEdge: '#6a9a84',
+    },
+    // Missões 4–6 entram na Etapa 3 (cenários, vento e rajadas). Falas já prontas:
+    missions: [
+      { id: 'm4', title: 'Remédios contra o vento', type: 'entrega', soon: true,
+        radio: {
+          before: [
+            ['ONDINA', 'Vendaval tem atmosfera. Isso quer dizer ar freando a nave e vento empurrando.'],
+            ['ONDINA', 'A Dra. Luma precisa de remédios na estação. Compense o vento antes de descer.'],
+          ],
+          after: [['LUMA', 'Chegou inteiro? Em Vendaval isso é raro. Obrigada.']],
+        } },
+      { id: 'm5', title: 'Antena no topo', type: 'entrega', soon: true,
+        radio: {
+          before: [
+            ['LUMA', 'Minha antena precisa de uma peça nova. Fica no topo da torre.'],
+            ['LUMA', 'As rajadas vêm em ondas. Espere a calmaria e desça.'],
+          ],
+          after: [['LUMA', 'Antena funcionando. E... captei uma coisa estranha.']],
+        } },
+      { id: 'm6', title: 'O sinal', type: 'resgate', soon: true,
+        radio: {
+          before: [
+            ['LUMA', 'O sinal que o Dante gravou não vem de nenhuma colônia. Vem de fora do mapa.'],
+            ['LUMA', 'Me leve até a estação principal. Preciso do computador grande.'],
+          ],
+          after: [
+            ['LUMA', 'Não é aleatório. São coordenadas.'],
+            ['ONDINA', 'Coordenadas de um lugar que não existe nos nossos mapas.'],
+            ['ONDINA', 'Neo, continue com as entregas. Mas fique de ouvido no rádio.'],
+          ],
+        } },
+    ],
+  },
+];
+
+// Tema do Modo Laboratório
+const LAB_THEME = {
+  skyTop: '#05060f', skyBottom: '#0e1330', star: '#cfd8ff',
+  groundTop: '#3a3247', groundBottom: '#17141f', edge: '#8a7aa3',
+  rock: '#3b3442', rockEdge: '#6d5f78',
+};
