@@ -300,7 +300,7 @@ function startMission(planet, mission, withRadio) {
   if (radio.lines) { radio.done = null; radioClose(); }
   setMode('mission'); show(null); setMusic('mission');
   M = { planet, mission, passenger: false, time: 0, timing: false, finished: false, qs: [], boarding: null,
-    objectives: [], obj: 0, fuel: 0, fuelMax: 0, hull: 0, hullMax: 0 };
+    objectives: [], obj: 0, fuel: 0, fuelMax: 0, hull: 0, hullMax: 0, diff0: save.difficulty };
   buildWorld(mission, planet.theme);
   setupExtras(planet, mission);
   const padById = id => world.pads.find(p => p.id === id);
@@ -574,7 +574,8 @@ function finishMission() {
   save.missions[m.id] = { done: true, stars: Math.max(prev.stars, stars), best: prev.best ? Math.min(prev.best, M.time) : M.time };
   save.credits += total; persist();
   const unlocked = !wasComplete && planetComplete(M.planet) ? PLANETS.filter(p => p.unlock && p.unlock.planet === M.planet.id) : [];
-  const result = { ending: m.chapterEnd && !prev.done ? m.chapterEnd : null, stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best };
+  const result = { ending: m.chapterEnd && !prev.done ? m.chapterEnd : null, stars, smooth, time: M.time, par: m.par, qs: M.qs.slice(), lines, total, unlocked, newBest: !prev.best || M.time < prev.best,
+    mid: m.id, diff: save.difficulty, rankOk: M.diff0 === save.difficulty };
   const afterRadio = !save.seen[m.id + ':after'];
   const toResult = () => {
     if (mode !== 'mission') return;
@@ -730,7 +731,80 @@ function showResult(r) {
     if (shown >= r.total) clearInterval(iv); }, 40);
   $('resUnlock').textContent = r.unlocked.length ? r.unlocked.map(p => p.name).join(', ') + ' desbloqueado!' : '';
   if (r.unlocked.length) mapPlanet = r.unlocked[0].id;
+  resultRank(r);
 }
+
+// ---------- Ranking mundial ----------
+const allMissions = () => PLANETS.flatMap(p => playable(p).map(m => ({ p, m })));
+const rankEntry = (pos, e, mine) => {
+  const li = document.createElement('li'); if (mine) li.className = 'me';
+  li.innerHTML = '<span class="rp"></span><span class="rn"></span><span class="rt"></span>';
+  li.children[0].textContent = pos + 'º'; li.children[1].textContent = e.n; li.children[2].textContent = fmtTime(e.t);
+  return li;
+};
+const rkMsg = (box, html) => { const d = document.createElement('div'); d.className = 'rkmsg'; d.innerHTML = html; box.appendChild(d); return d; };
+let rankSeq = 0;
+async function resultRank(r) {
+  const box = $('resRank'), seq = ++rankSeq; box.innerHTML = '';
+  const dname = DIFFICULTY[r.diff].name;
+  if (!r.rankOk) { rkMsg(box, 'Dificuldade trocada durante a missão: este tempo não vale para o ranking.'); return; }
+  const status = rkMsg(box, 'Consultando o ranking mundial...');
+  let list;
+  try { list = await RANK.top(r.mid, r.diff); } catch (_) { if (seq === rankSeq) status.textContent = 'Ranking mundial indisponível agora (sem conexão?).'; return; }
+  if (seq !== rankSeq || mode !== 'result') return;
+  const place = RANK.placeOf(list, r.time);
+  const viewBtn = (myId) => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Ver ranking';
+    b.addEventListener('click', () => { sfx.click(); openRank(r.mid, r.diff, myId); }); box.appendChild(b); };
+  if (!place) { status.innerHTML = `Seu tempo não entrou no top ${RANK.SIZE} de ${dname}. O ${RANK.SIZE}º lugar fez <b></b>.`;
+    status.querySelector('b').textContent = fmtTime(list[list.length - 1].t); viewBtn(null); return; }
+  status.innerHTML = `Seu tempo fica em <b>${place}º lugar</b> no ranking mundial (${dname})!`;
+  const form = document.createElement('form'); form.className = 'rkform';
+  form.innerHTML = '<input id="rkName" type="text" maxlength="14" autocomplete="nickname" placeholder="Seu nome de piloto"><button class="btn primary small" type="submit">Salvar</button>';
+  box.appendChild(form);
+  const input = form.querySelector('input'), btn = form.querySelector('button');
+  input.value = save.playerName || '';
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const name = RANK.cleanName(input.value);
+    if (!name) { status.textContent = 'Nome inválido: use de 2 a 14 letras ou números, sem palavrões.'; input.focus(); return; }
+    save.playerName = name; persist();
+    btn.disabled = input.disabled = true; status.textContent = 'Salvando...';
+    try {
+      const id = await RANK.submit(r.mid, r.diff, name, r.time);
+      if (seq !== rankSeq) return;
+      form.remove(); status.innerHTML = 'Recorde salvo no ranking mundial!'; sfx.star(2); viewBtn(id);
+    } catch (_) { if (seq !== rankSeq) return; btn.disabled = input.disabled = false; status.textContent = 'Não foi possível salvar agora. Tente de novo.'; }
+  });
+}
+
+const rk = { mid: null, diff: null, mine: null, seq: 0 };
+function openRank(mid, diff, mine) {
+  const sel = $('rkMission');
+  if (!sel.options.length) for (const { p, m } of allMissions()) {
+    const o = document.createElement('option'); o.value = m.id; o.textContent = `${p.name} · ${m.title}`; sel.appendChild(o); }
+  Object.assign(rk, { mid: mid || rk.mid || allMissions()[0].m.id, diff: diff || save.difficulty, mine: mine || null });
+  openModal('modalRank'); renderRank();
+}
+async function renderRank() {
+  $('rkMission').value = rk.mid;
+  const tabs = $('rkTabs'); tabs.innerHTML = '';
+  for (const [k, d] of Object.entries(DIFFICULTY)) {
+    const b = document.createElement('button'); b.className = 'btn small' + (k === rk.diff ? ' sel' : ''); b.textContent = d.name;
+    b.addEventListener('click', () => { sfx.click(); rk.diff = k; rk.mine = null; renderRank(); }); tabs.appendChild(b);
+  }
+  const ol = $('rkList'), seq = ++rk.seq;
+  const note = t => { ol.innerHTML = '<li class="rkempty"></li>'; ol.firstChild.textContent = t; };
+  note('Carregando...');
+  try {
+    const list = await RANK.top(rk.mid, rk.diff);
+    if (seq !== rk.seq) return;
+    if (!list.length) return note('Ninguém no ranking ainda. Seja o primeiro!');
+    ol.innerHTML = ''; list.forEach((e, i) => ol.appendChild(rankEntry(i + 1, e, e.id === rk.mine)));
+  } catch (_) { if (seq === rk.seq) note('Ranking indisponível agora (sem conexão?).'); }
+}
+$('rkMission').addEventListener('change', e => { rk.mid = e.target.value; rk.mine = null; renderRank(); });
+$('rkClose').addEventListener('click', () => { sfx.click(); closeModal('modalRank'); });
+$('mapRank').addEventListener('click', () => { sfx.click(); openRank(null, null, null); });
 $('resAgain').addEventListener('click', () => { sfx.click(); startMission(M.planet, M.mission, false); });
 $('resNext').addEventListener('click', () => { sfx.click(); if (lastResult && lastResult.ending) goEnd(lastResult.ending); else goMap(); });
 function goEnd(ce) {
@@ -789,6 +863,7 @@ const playing = () => mode === 'mission' || mode === 'lab';
 addEventListener('keydown', e => {
   ensureAudio();
   const ae = document.activeElement;
+  if (ae && (ae.type === 'text' || ae.tagName === 'SELECT')) { if (e.code === 'Escape') ae.blur(); return; }
   if (ae && ae.tagName === 'INPUT' && KEYMAP[e.code]) ae.blur();
   if (mode === 'mission' && M && M.ending && !M.ending.fired && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); finishEnding(); return; }
   if (radio.lines) {
@@ -799,7 +874,8 @@ addEventListener('keydown', e => {
   if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); if (playing()) e.preventDefault(); return; }
   if (e.repeat) return;
   if (e.code === 'Escape') {
-    if ($('modalOptions').classList.contains('on')) closeModal('modalOptions');
+    if ($('modalRank').classList.contains('on')) closeModal('modalRank');
+    else if ($('modalOptions').classList.contains('on')) closeModal('modalOptions');
     else if (mode === 'mission') pause(!paused);
     return;
   }
