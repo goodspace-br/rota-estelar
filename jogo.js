@@ -34,6 +34,10 @@ const starsOf = m => (save.missions[m.id] && save.missions[m.id].stars) || 0;
 const totalStars = () => PLANETS.reduce((a, p) => a + p.missions.reduce((b, m) => b + starsOf(m), 0), 0);
 const fmtTime = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const diff = () => DIFFICULTY[save.difficulty] || DIFFICULTY.piloto;
+// Estatísticas anônimas (GoatCounter); se o contador estiver bloqueado, não faz nada.
+function track(path, title) {
+  try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path, title, event: true }); } catch (_) {}
+}
 
 // =====================================================================
 // Estado geral
@@ -303,6 +307,7 @@ function startMission(planet, mission, withRadio) {
     objectives: [], obj: 0, fuel: 0, fuelMax: 0, hull: 0, hullMax: 0, diff0: save.difficulty };
   buildWorld(mission, planet.theme);
   setupExtras(planet, mission);
+  track(`missao-${mission.id}-inicio`, `Missão ${mission.id} iniciada (${mission.title})`);
   const padById = id => world.pads.find(p => p.id === id);
   // route: lista de etapas [tipo, plataforma]: 'pickup' (embarca), 'drop' (desembarca e segue), 'dest' (fim)
   const route = mission.route || [...(mission.type === 'resgate' ? [['pickup', mission.pickup]] : []), ['dest', mission.dest]];
@@ -557,6 +562,7 @@ hooks.onLand = (pad, q, st, quiet) => {
 function finishMission() {
   M.finished = true; M.timing = false; updateObjective();
   const m = M.mission, d = diff();
+  track(`missao-${m.id}-concluida`, `Missão ${m.id} concluída (${m.title})`);
   const smooth = M.qs.every(q => q <= 1);
   const stars = 1 + (smooth ? 1 : 0) + (smooth && M.time <= m.par ? 1 : 0);
   const prev = save.missions[m.id] || { done: false, stars: 0, best: 0 };
@@ -809,6 +815,7 @@ $('resAgain').addEventListener('click', () => { sfx.click(); startMission(M.plan
 $('resNext').addEventListener('click', () => { sfx.click(); if (lastResult && lastResult.ending) goEnd(lastResult.ending); else goMap(); });
 function goEnd(ce) {
   setMode('end'); show('scrEnd'); setMusic('title');
+  if (ce.credits) track('jogo-zerado', 'Jogo zerado (créditos finais)');
   $('endKicker').textContent = ce.kicker; $('endTitle').textContent = ce.title; $('endTxt').textContent = ce.text;
   const cr = $('endCredits'); cr.innerHTML = ''; cr.style.display = ce.credits ? '' : 'none';
   if (ce.credits) { const roll = document.createElement('div'); roll.className = 'roll';
